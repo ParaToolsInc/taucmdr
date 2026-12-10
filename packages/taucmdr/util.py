@@ -79,7 +79,7 @@ _DTEMP_STACK = []
 _DTEMP_ERROR_STACK = []
 
 # Don't make this a raw string!  \033 is unicode for '\x1b'.
-_COLOR_CONTROL_RE = re.compile('\033\\[([0-9]|3[0-8]|4[0-8])m')
+_COLOR_CONTROL_RE = re.compile('\033\\[[0-9;]*m')
 
 
 def _cleanup_dtemp():
