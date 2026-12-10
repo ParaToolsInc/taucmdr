@@ -41,10 +41,12 @@ from taucmdr.cf.software.tau_installation import TauInstallation
 _BACKENDS = ('tinydb', 'sqlite')
 
 # Compiler instrumentation needs only binutils and libunwind besides TAU.
+# Callpath profiling takes a global lock on every call; with matmult's threads waiting on it, each call
+# can take a long time on some systems.
 _INIT_ARGS = ['initialize', '--tau', 'nightly', '--sample', 'False', '--source-inst', 'never',
               '--compiler-inst', 'always', '--trace', 'none', '--mpi', 'False', '--openmp', 'ignore',
               '--pdt', 'None', '--libdwarf', 'None', '--libelf', 'None', '--gotcha', 'None', '--papi', 'None',
-              '--otf', 'None', '--scorep', 'None', '--sqlite3', 'None', '--ompt', 'None']
+              '--otf', 'None', '--scorep', 'None', '--sqlite3', 'None', '--ompt', 'None', '--callpath', '0']
 
 
 class NoSystemLevelTest(tests.TestCase):
