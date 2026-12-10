@@ -26,36 +26,46 @@
 #
 """Tests for progress.py."""
 
+import functools
 import io
 import os
 import re
 from unittest import mock
-from taucmdr import logger, progress, tests, util
+import termcolor
+from taucmdr import logger, progress, tests
 
 
 class ProgressIndicatorTest(tests.TestCase):
     """Tests for :any:`progress.ProgressIndicator`."""
 
-    def _draw(self, width, load, count):
-        """Return the download progress as would be drawn on a terminal `width` characters wide."""
+    def _draw(self, width, load, count, color=False):
+        """Return the download progress as would be drawn on a terminal `width` characters wide.
+
+        With `color`, stdout is a terminal and termcolor colors the bars whatever the real stdout is.
+        """
         out = io.StringIO()
+        out.isatty = lambda: color
         with mock.patch.dict(os.environ, {'__TAUCMDR_PROGRESS_BARS__': 'full'}), \
                 mock.patch.object(logger, 'LINE_WIDTH', width), \
                 mock.patch.object(progress, 'load_average', return_value=load), \
+                mock.patch.object(termcolor, 'colored', functools.partial(termcolor.colored, force_color=True)), \
                 mock.patch('sys.stdout', new=out):
             with progress.ProgressIndicator('Downloading', total_size=1000, auto_refresh=0) as indicator:
                 indicator.update(count=count)
-        return [line for line in re.split('[\r\n]', util.uncolor_text(out.getvalue())) if line]
+        # Strip every SGR sequence here, not with util.uncolor_text, which progress.py itself uses to measure lines.
+        text = re.sub('\x1b\\[[0-9;]*m', '', out.getvalue())
+        return [line for line in re.split('[\r\n]', text) if line]
 
     def test_line_width(self):
         for width in range(30, 160):
             for load in (None, 0.5, 1.0):
                 for count in (0, 745, 1000):
-                    with self.subTest(width=width, load=load, count=count):
-                        lines = self._draw(width, load, count)
-                        self.assertTrue(lines)
-                        for line in lines:
-                            self.assertEqual(len(line), len(logger.LINE_MARKER) + width, line)
+                    for color in (False, True):
+                        with self.subTest(width=width, load=load, count=count, color=color):
+                            lines = self._draw(width, load, count, color)
+                            self.assertTrue(lines)
+                            for line in lines:
+                                self.assertEqual(len(line), len(logger.LINE_MARKER) + width, line)
 
     @staticmethod
     def _output(mode, isatty):

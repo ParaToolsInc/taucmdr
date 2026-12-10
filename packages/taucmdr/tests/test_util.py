@@ -109,6 +109,22 @@ class CamelCaseTest(tests.TestCase):
         self.assertEqual(util.camelcase("abc_def_ghi"), "AbcDefGhi")
 
 
+class UncolorTextTest(tests.TestCase):
+    """Class to test the uncolor_text function in utils."""
+
+    def test_separate_codes(self):
+        self.assertEqual(util.uncolor_text('\x1b[42m\x1b[32mtext\x1b[0m'), 'text')
+
+    def test_combined_codes(self):
+        """termcolor 3.4 joins the codes of one call into a single sequence."""
+        self.assertEqual(util.uncolor_text('\x1b[32;42mtext\x1b[0m'), 'text')
+        self.assertEqual(util.uncolor_text('\x1b[1;31mtext\x1b[0m'), 'text')
+
+    def test_bright_codes(self):
+        """termcolor's white and on_white are the bright colors 97 and 107."""
+        self.assertEqual(util.uncolor_text('\x1b[107m\x1b[97mtext\x1b[0m'), 'text')
+
+
 class IsCleanContainerTest(tests.TestCase):
     """Class to test checking whether containers contain disallowed binary data."""
 

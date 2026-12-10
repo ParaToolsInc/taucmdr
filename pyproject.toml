@@ -13,7 +13,7 @@ authors = [{ name = "ParaTools, Inc.", email = "info@paratools.com" }]
 requires-python = ">=3.11.4"
 dependencies = [
     "fasteners>=0.16",
-    "termcolor>=1.1.0",
+    "termcolor>=2.3.0",
     "texttable>=1.6.3,<1.8",
     "unidecode>=1.2.0",
 ]
