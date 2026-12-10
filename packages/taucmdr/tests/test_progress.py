@@ -53,7 +53,8 @@ class ProgressIndicatorTest(tests.TestCase):
                 mock.patch('sys.stdout', new=out):
             with progress.ProgressIndicator('Downloading', total_size=1000, auto_refresh=0) as indicator:
                 indicator.update(count=count)
-        # Strip every SGR sequence here, not with util.uncolor_text, which progress.py itself uses to measure lines.
+        # Strip colors with our own pattern: progress.py pads lines using util.uncolor_text, so using it in the test
+        # would hide any escapes that it misses.
         text = re.sub('\x1b\\[[0-9;]*m', '', out.getvalue())
         return [line for line in re.split('[\r\n]', text) if line]
 
