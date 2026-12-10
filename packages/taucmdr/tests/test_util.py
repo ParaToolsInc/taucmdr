@@ -124,6 +124,14 @@ class UncolorTextTest(tests.TestCase):
         """termcolor's white and on_white are the bright colors 97 and 107."""
         self.assertEqual(util.uncolor_text('\x1b[107m\x1b[97mtext\x1b[0m'), 'text')
 
+    def test_extended_codes(self):
+        """256-color codes, and the RGB codes termcolor makes from (r, g, b) tuples."""
+        self.assertEqual(util.uncolor_text('\x1b[38;5;196mtext\x1b[0m'), 'text')
+        self.assertEqual(util.uncolor_text('\x1b[38;2;255;0;0;48;2;0;0;255mtext\x1b[0m'), 'text')
+
+    def test_empty_reset(self):
+        self.assertEqual(util.uncolor_text('\x1b[31mtext\x1b[m'), 'text')
+
 
 class IsCleanContainerTest(tests.TestCase):
     """Class to test checking whether containers contain disallowed binary data."""
