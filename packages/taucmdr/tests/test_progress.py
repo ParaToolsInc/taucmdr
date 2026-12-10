@@ -41,7 +41,8 @@ class ProgressIndicatorTest(tests.TestCase):
     def _draw(self, width, load, count, color=False):
         """Return the download progress as would be drawn on a terminal `width` characters wide.
 
-        With `color`, stdout is a terminal and termcolor colors the bars whatever the real stdout is.
+        With `color`, stdout claims to be a terminal and termcolor is forced to emit colors, ignoring its cached
+        check of the real stdout.
         """
         out = io.StringIO()
         out.isatty = lambda: color
