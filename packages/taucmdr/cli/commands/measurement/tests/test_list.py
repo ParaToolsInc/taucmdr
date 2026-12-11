@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2016, ParaTools, Inc.
+# Copyright (c) 2016-2026, ParaTools, Inc.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -29,7 +29,7 @@
 Functions used for unit tests of list.py.
 """
 
-
+import json
 from taucmdr import tests
 from taucmdr.cli.commands.measurement.create import COMMAND as CREATE_COMMAND
 from taucmdr.cli.commands.measurement.list import COMMAND as LIST_COMMAND
@@ -50,3 +50,23 @@ class ListTest(tests.TestCase):
         stdout, stderr = self.assertNotCommandReturnValue(0, LIST_COMMAND, ['INVALID_NAME'])
         self.assertIn("No measurement with name='INVALID_NAME'", stderr)
         self.assertFalse(stdout)
+
+    def test_json_dashboard(self):
+        self.reset_project_storage(['--bare'])
+        self.assertCommandReturnValue(0, CREATE_COMMAND, ['m01'])
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json', '-d', 'm01'])
+        record = json.loads(stdout)['project'][0]
+        self.assertEqual(list(record), ['name', 'profile', 'trace', 'sample', 'source_inst', 'compiler_inst',
+                                        'openmp', 'cuda', 'io', 'mpi', 'shmem'])
+        self.assertEqual(record['name'], 'm01')
+        self.assertIsInstance(record['sample'], bool)
+
+    def test_json_default_is_long(self):
+        self.reset_project_storage(['--bare'])
+        self.assertCommandReturnValue(0, CREATE_COMMAND, ['m01'])
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json', 'm01'])
+        data = json.loads(stdout)
+        self.assertEqual(list(data), ['project'])
+        record = data['project'][0]
+        self.assertEqual(record['name'], 'm01')
+        self.assertIsInstance(record['projects'], list)

@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2016, ParaTools, Inc.
+# Copyright (c) 2016-2026, ParaTools, Inc.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -29,8 +29,9 @@
 Functions used for unit tests of list.py.
 """
 
-
+import json
 from taucmdr import tests
+from taucmdr.cli.commands.application.delete import COMMAND as DELETE_COMMAND
 from taucmdr.cli.commands.application.list import COMMAND as LIST_COMMAND
 
 class ListTest(tests.TestCase):
@@ -47,3 +48,61 @@ class ListTest(tests.TestCase):
         stdout, stderr = self.assertNotCommandReturnValue(0, LIST_COMMAND, ['app2'])
         self.assertIn("No application with name='app2'", stderr)
         self.assertFalse(stdout)
+
+    def test_json_default_is_long(self):
+        self.reset_project_storage()
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json'])
+        data = json.loads(stdout)
+        self.assertEqual(list(data), ['project'])
+        self.assertEqual(len(data['project']), 1)
+        record = data['project'][0]
+        self.assertEqual(record['name'], 'app1')
+        self.assertIsInstance(record['openmp'], bool)
+        self.assertIsInstance(record['projects'], list)
+        for project in record['projects']:
+            self.assertIsInstance(project, str)
+
+    def test_json_short(self):
+        self.reset_project_storage()
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json', '-s'])
+        self.assertEqual(json.loads(stdout), {'project': ['app1']})
+
+    def test_json_dashboard(self):
+        self.reset_project_storage()
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json', '-d'])
+        data = json.loads(stdout)
+        self.assertEqual(list(data), ['project'])
+        record = data['project'][0]
+        self.assertEqual(list(record),
+                         ['name', 'linkage', 'openmp', 'pthreads', 'tbb', 'mpi', 'cuda', 'opencl', 'shmem', 'mpc'])
+        self.assertEqual(record['name'], 'app1')
+        self.assertIsInstance(record['openmp'], bool)
+
+    def test_json_levels(self):
+        self.reset_project_storage()
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json', '-@', 'project', 'user'])
+        self.assertEqual(list(json.loads(stdout)), ['user', 'project'])
+
+    def test_json_empty_level(self):
+        self.reset_project_storage()
+        self.assertCommandReturnValue(0, DELETE_COMMAND, ['app1'])
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json'])
+        self.assertEqual(json.loads(stdout), {'project': []})
+
+    def test_json_wrongname(self):
+        self.reset_project_storage()
+        stdout, stderr = self.assertNotCommandReturnValue(0, LIST_COMMAND, ['NOPE', '--format', 'json'])
+        self.assertEqual(stdout, '')
+        self.assertIn("No application with name='NOPE'", stderr)
+
+    def test_json_no_ansi(self):
+        self.reset_project_storage()
+        for style in ('-s', '-d', '-l'):
+            stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json', style])
+            self.assertNotIn('\x1b[', stdout)
+
+    def test_text_unchanged(self):
+        self.reset_project_storage()
+        default_stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, [])
+        text_stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'text'])
+        self.assertEqual(default_stdout, text_stdout)

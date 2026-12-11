@@ -30,6 +30,7 @@ See http://en.wikipedia.org/wiki/Model-view-controller
 """
 
 import sys
+from datetime import datetime, timezone
 import termcolor
 from texttable import Texttable as OriginalTexttable
 from taucmdr import EXIT_SUCCESS
@@ -40,6 +41,7 @@ from taucmdr.cf.storage.levels import SYSTEM_STORAGE, USER_STORAGE, PROJECT_STOR
 from taucmdr.model.project import Project
 from taucmdr.cli import arguments
 from taucmdr.cli.command import AbstractCommand
+from taucmdr.cli.json_output import add_format_flag, json_output
 
 LOGGER = logger.get_logger(__name__)
 
@@ -394,6 +396,113 @@ class ListCommand(AbstractCliView):
             retval.extend([table.draw(), ''])
         return retval
 
+    def json_value(self, key, val):
+        """Convert a populated attribute value to a JSON-serializable value.
+
+        Args:
+            key (str): Attribute name.
+            val: Attribute value from the record's ``populate()``.
+
+        Returns:
+            The key of a referenced record (or None), a list of keys for a collection, an ISO 8601 UTC
+            string for a datetime, or `val` unchanged.
+
+        Raises:
+            InternalError: `key` references a model that has no key attribute.
+        """
+        attrs = self.model.attributes[key]
+        if 'model' in attrs:
+            if val is None:
+                return None
+            return val[self._foreign_key_attribute(attrs['model'])]
+        if 'collection' in attrs:
+            foreign_key = self._foreign_key_attribute(attrs['collection'])
+            return [foreign_record[foreign_key] for foreign_record in val]
+        if attrs.get('type') == 'datetime':
+            try:
+                parsed = datetime.fromisoformat(val)
+            except (TypeError, ValueError):
+                return val
+            # Timestamps are stored as naive UTC.
+            return parsed.replace(tzinfo=timezone.utc).isoformat().replace('+00:00', 'Z')
+        return val
+
+    def _foreign_key_attribute(self, foreign_model):
+        try:
+            return foreign_model.key_attribute
+        except ModelError as err:
+            raise InternalError(f"{self.model_name} list must override json_value to convert "
+                                f"{foreign_model.name} references") from err
+
+    def short_data(self, records):
+        """Convert model records to short-style JSON data.
+
+        Args:
+            records: Model records to convert.
+
+        Returns:
+            list: The records' key values.
+        """
+        return [record[self.model.key_attribute] for record in records]
+
+    def long_data(self, records):
+        """Convert model records to long-style JSON data.
+
+        Args:
+            records: Model records to convert.
+
+        Returns:
+            list: dictionary of all populated attributes per record, keyed by attribute name.
+        """
+        return [{key: self.json_value(key, val) for key, val in record.populate().items()} for record in records]
+
+    def dashboard_data(self, records):
+        """Convert modeled records to dashboard-style JSON data.
+
+        Each dashboard column becomes one dictionary entry. ``value`` and ``yesno`` columns are keyed
+        by attribute name; ``function`` columns are keyed by the column's ``key`` and hold the result of
+        its ``raw`` function if it has one, or else its ``function``.
+
+        Args:
+            records: Model records to convert.
+
+        Returns:
+            list: One dictionary per record.
+
+        Raises:
+            InternalError: A column definition is invalid or a ``function`` column has no ``key``.
+        """
+        data = []
+        for record in records:
+            populated = record.populate(context=False)
+            row = {}
+            for col in self.dashboard_columns:
+                if 'value' in col:
+                    attr = col['value']
+                    row[attr] = self.json_value(attr, populated[attr]) if attr in populated else None
+                elif 'yesno' in col:
+                    row[col['yesno']] = bool(populated.get(col['yesno'], False))
+                elif 'function' in col:
+                    if 'key' not in col:
+                        raise InternalError("Dashboard column has no JSON key: %s" % col)
+                    row[col['key']] = col.get('raw', col['function'])(populated)
+                else:
+                    raise InternalError("Invalid column definition: %s" % col)
+            data.append(row)
+        return data
+
+    def records_data(self, records, style):
+        """Convert model records to JSON data in a given style.
+
+        Args:
+            records: Modeled records to convert.
+            style (str): One of 'short', 'long', or 'dashboard'.
+
+        Returns:
+            list: Record data from the style's ``<style>_data`` method.
+        """
+        return getattr(self, style + '_data')(records)
+
     def _construct_parser(self):
         key_str = self.model_name + '_' + self.model.key_attribute
         usage_head = ("%(command)s [%(key_str)s] [%(key_str)s] ... [arguments]" %
@@ -426,19 +535,25 @@ class ListCommand(AbstractCliView):
                             default=None)
         if self.include_storage_flag:
             arguments.add_storage_flag(parser, "show", self.model_name, plural=True, exclusive=False)
+        add_format_flag(parser)
         return parser
 
-    def _list_records(self, storage_levels, keys, style, context=True):
+    def _list_records(self, storage_levels, keys, style, context=True, fmt='text'):
         """Shows record data via `print`.
 
         Args:
             storage_levels (list): Storage levels to query, e.g. ['user', 'project']
             keys (list): Keys to match to the model's key attribute.
             style (str): Style in which to format records.
+            fmt (str): 'text' or 'json'.
 
         Returns:
             int: :any:`EXIT_SUCCESS` if successful.
         """
+        if fmt == 'json':
+            with json_output() as emit:
+                emit(self._json_records(storage_levels, keys, style, context))
+            return EXIT_SUCCESS
 
         project_ctl = self.model.controller(PROJECT_STORAGE)
         user_ctl = self.model.controller(USER_STORAGE)
@@ -466,10 +581,25 @@ class ListCommand(AbstractCliView):
         print('\n'.join(parts))
         return EXIT_SUCCESS
 
+    def _json_records(self, storage_levels, keys, style, context):
+        system = 'system' in storage_levels
+        user = USER_STORAGE.name in storage_levels
+        project = PROJECT_STORAGE.name in storage_levels or not (user or system)
+        document = {}
+        for selected, storage in (system, SYSTEM_STORAGE), (user, USER_STORAGE), (project, PROJECT_STORAGE):
+            if selected:
+                try:
+                    records = self._retrieve_records(self.model.controller(storage), keys, context=context)
+                except StorageError:
+                    records = []
+                document[storage.name] = self.records_data(records, style)
+        return document
+
     def main(self, argv):
         args = self._parse_args(argv)
         keys = getattr(args, 'keys', None)
-        style = getattr(args, 'style', None) or self.default_style
+        fmt = getattr(args, 'format', 'text')
+        style = getattr(args, 'style', None) or ('long' if fmt == 'json' else self.default_style)
         storage_levels = arguments.parse_storage_flag(args)
 
         context = True
@@ -481,7 +611,7 @@ class ListCommand(AbstractCliView):
             LOGGER.debug("Using project %s", matching.eid)
             context = [('project', matching.eid), ('projects', matching.eid)]
 
-        return self._list_records([l.name for l in storage_levels], keys, style, context=context)
+        return self._list_records([l.name for l in storage_levels], keys, style, context=context, fmt=fmt)
 
     def _retrieve_records(self, ctrl, keys, context=True):
         """Retrieve modeled data from the controller.
