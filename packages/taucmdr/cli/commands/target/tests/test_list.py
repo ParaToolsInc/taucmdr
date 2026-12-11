@@ -90,6 +90,21 @@ class ListTest(tests.TestCase):
         self.assertEqual(proc.stdout, '')
         self.assertIn('Failed to access project database', ' '.join(proc.stderr.replace('[TAU]', ' ').split()))
 
+    def test_damaged_database(self):
+        self.reset_project_storage()
+        dbfile, = glob.glob(os.path.join('.tau', 'project.*'))
+        with open(dbfile, 'w', encoding='utf-8') as fout:
+            fout.write('garbage\n')
+        with tempfile.TemporaryDirectory() as user:
+            proc = tests.run_tau_subprocess(['target', 'list', '--format', 'json'],
+                                            os.environ.get('__TAUCMDR_DB_BACKEND__'), os.getcwd(), user)
+        self.assertCleanExit(proc)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout, '')
+        self.assertIn('is damaged', ' '.join(proc.stderr.replace('[TAU]', ' ').split()))
+        with open(dbfile, encoding='utf-8') as fin:
+            self.assertEqual(fin.read(), 'garbage\n')
+
     def test_json_long_compilers(self):
         self.reset_project_storage()
         stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json'])

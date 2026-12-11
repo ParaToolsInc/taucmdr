@@ -47,6 +47,19 @@ class StorageError(Error):
                    "%(hints)s\n")
 
 
+def damaged_database_error(dbfile, reason):
+    """Return the error for a database file that exists but can't be parsed.
+
+    Args:
+        dbfile (str): Path to the database file.
+        reason: Why the file can't be parsed, such as the exception raised by the parser.
+
+    Returns:
+        StorageError: The error to raise.
+    """
+    return StorageError(f"Database file '{dbfile}' is damaged and can't be read: {reason}")
+
+
 class StorageRecord(dict):
     """A record in the storage container's database.
 
