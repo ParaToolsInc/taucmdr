@@ -26,6 +26,9 @@
 #
 """``trial list`` subcommand."""
 
+import ast
+import base64
+import binascii
 from taucmdr import util, logger
 from taucmdr.error import InternalError
 from taucmdr.cli.cli_view import ListCommand, Texttable
@@ -34,7 +37,9 @@ from taucmdr.model.trial import Trial
 
 
 DASHBOARD_COLUMNS = [{'header': 'Number', 'value': 'number'},
-                     {'header': 'Data Size', 'function': lambda x: util.human_size(x.get('data_size', None))},
+                     {'header': 'Data Size', 'key': 'data_size',
+                      'function': lambda x: util.human_size(x.get('data_size', None)),
+                      'raw': lambda x: x.get('data_size')},
                      {'header': 'Command', 'value': 'command'},
                      {'header': 'Description', 'value': 'description'},
                      {'header': 'Status', 'value': 'phase'},
@@ -57,6 +62,19 @@ class TrialListCommand(ListCommand):
         records = super()._retrieve_records(ctrl, keys, context=context)
         recs = [rec for rec in records if rec['experiment'] == expr.eid]
         return sorted(recs, key=lambda recs: recs['number'])
+
+    def json_value(self, key, val):
+        if key in ('environment', 'output'):
+            try:
+                decoded = ast.literal_eval(base64.standard_b64decode(val).decode())
+            except (ValueError, SyntaxError, binascii.Error):
+                return val
+            if key == 'output':
+                if isinstance(decoded, (list, tuple)) and all(isinstance(line, str) for line in decoded):
+                    return ''.join(decoded)
+                return str(decoded)
+            return decoded
+        return super().json_value(key, val)
 
     def _format_long_item(self, key, val):
         key, val, flags, description = super()._format_long_item(key, val)
