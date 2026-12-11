@@ -30,8 +30,14 @@ Functions used for unit tests of experiment.py.
 """
 
 
+import os
 from taucmdr import tests
+from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.model.experiment import Experiment
+from taucmdr.model.measurement import Measurement
+from taucmdr.model.project import Project
+from taucmdr.model.tests import add_trial, same_named_experiment_in_new_project
+from taucmdr.model.trial import Trial
 
 
 class ExperimentTest(tests.TestCase):
@@ -50,3 +56,27 @@ class ExperimentTest(tests.TestCase):
                          "  - CC is now set to '/usr/bin/gcc'\n"
                          "  - metrics changed from [TIME] to [TIME, PAPI_TOT_CYC]")
         self.assertEqual(Experiment.rebuild_required(), '')
+
+    def test_delete_keeps_same_name_in_other_project(self):
+        expr1, expr2 = same_named_experiment_in_new_project(self)
+        expr2_prefix = expr2.prefix
+        ctrl = Experiment.controller(PROJECT_STORAGE)
+        ctrl.delete(expr1.eid)
+        # pylint: disable=unexpected-keyword-arg
+        self.assertIsNone(ctrl.one(expr1.eid, context=False))
+        self.assertIsNotNone(ctrl.one(expr2.eid, context=False))
+        self.assertTrue(Trial.controller(PROJECT_STORAGE).search({'experiment': expr2.eid}))
+        self.assertTrue(os.path.isdir(expr2_prefix))
+
+    def test_delete_ignores_stale_trial_ids(self):
+        self.reset_project_storage()
+        expr1 = Project.selected().experiment()
+        ctrl = Experiment.controller(PROJECT_STORAGE)
+        expr2 = ctrl.create({'name': 'exp2', 'project': expr1['project'], 'target': expr1['target'],
+                             'application': expr1['application'],
+                             'measurement': Measurement.controller(PROJECT_STORAGE).one({'name': 'profile'}).eid})
+        trial = add_trial(expr2)
+        # Older versions could leave a deleted trial's ID in an experiment's trial list, and a new trial may reuse it.
+        PROJECT_STORAGE.update({'trials': [trial.eid]}, expr1.eid, table_name=Experiment.name)
+        ctrl.delete(expr1.eid)
+        self.assertIsNotNone(Trial.controller(PROJECT_STORAGE).one(trial.eid))
