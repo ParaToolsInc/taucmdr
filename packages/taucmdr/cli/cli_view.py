@@ -37,6 +37,7 @@ from taucmdr import EXIT_SUCCESS
 from taucmdr import logger, util, cli
 from taucmdr.error import UniqueAttributeError, InternalError, ModelError, ProjectSelectionError
 from taucmdr.cf.storage import StorageError
+from taucmdr.cf.storage.project import ProjectStorageError
 from taucmdr.cf.storage.levels import SYSTEM_STORAGE, USER_STORAGE, PROJECT_STORAGE
 from taucmdr.model.project import Project
 from taucmdr.cli import arguments
@@ -585,7 +586,8 @@ class ListCommand(AbstractCliView):
             if selected:
                 try:
                     records = self._retrieve_records(self.model.controller(storage), keys, context=context)
-                except StorageError:
+                except ProjectStorageError:
+                    # Outside a project there are no project-level records; other storage errors are failures.
                     records = []
                 document[storage.name] = self.records_data(records, style)
         return document
