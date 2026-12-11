@@ -598,8 +598,6 @@ class Target(Model):
                         new_comp = Compiler.controller(self.storage).one(change[1])
                         old_path = old_comp['path'] if old_comp else None
                         new_path = new_comp['path'] if new_comp else None
-                        if old_path == new_path:
-                            continue
                         message = {attr: (old_path, new_path)}
                     else:
                         message = {attr: change}
