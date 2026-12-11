@@ -29,8 +29,11 @@
 Functions used for unit tests of project.py.
 """
 
+from unittest import mock
 from taucmdr import tests
 from taucmdr.error import ProjectSelectionError
+from taucmdr.mvc.controller import Controller
+from taucmdr.model.experiment import Experiment
 from taucmdr.model.project import Project
 
 
@@ -44,3 +47,35 @@ class ProjectTest(tests.TestCase):
         proj_ctrl.unselect()
         self.assertRaises(ProjectSelectionError, proj_ctrl.selected)
         self.assertNotIn('selected_project', proj_ctrl.storage)
+
+    def _project_experiments(self, proj):
+        # pylint: disable=unexpected-keyword-arg
+        return [expr for expr in Experiment.controller().all(context=False) if expr['project'] == proj.eid]
+
+    def test_delete_selected_project_deletes_experiments(self):
+        self.reset_project_storage()
+        proj_ctrl = Project.controller()
+        proj_ctrl.create({'name': 'proj2'})
+        proj1 = proj_ctrl.one({'name': 'proj1'})
+        self.assertTrue(self._project_experiments(proj1))
+        proj_ctrl.delete({'name': 'proj1'})
+        self.assertFalse(self._project_experiments(proj1))
+        self.assertRaises(ProjectSelectionError, proj_ctrl.selected)
+        self.assertNotIn('selected_project', proj_ctrl.storage)
+
+    def test_delete_unselected_project_deletes_experiments(self):
+        self.reset_project_storage()
+        proj_ctrl = Project.controller()
+        proj_ctrl.select(proj_ctrl.create({'name': 'proj2'}))
+        proj1 = proj_ctrl.one({'name': 'proj1'})
+        self.assertTrue(self._project_experiments(proj1))
+        proj_ctrl.delete({'name': 'proj1'})
+        self.assertFalse(self._project_experiments(proj1))
+        self.assertEqual(proj_ctrl.selected()['name'], 'proj2')
+
+    def test_failed_delete_keeps_selection(self):
+        self.reset_project_storage()
+        proj_ctrl = Project.controller()
+        with mock.patch.object(Controller, 'delete', side_effect=RuntimeError('delete failed')):
+            self.assertRaises(RuntimeError, proj_ctrl.delete, {'name': 'proj1'})
+        self.assertEqual(proj_ctrl.selected()['name'], 'proj1')
