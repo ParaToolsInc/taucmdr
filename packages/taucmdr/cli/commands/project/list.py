@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2015, ParaTools, Inc.
+# Copyright (c) 2015-2026, ParaTools, Inc.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -27,10 +27,11 @@
 """``measurement list`` subcommand."""
 
 # from types import NoneType
-from taucmdr import util, logger
+from taucmdr import EXIT_SUCCESS, util, logger
 from taucmdr.error import ExperimentSelectionError
 from taucmdr.cli import arguments
 from taucmdr.cli.cli_view import ListCommand
+from taucmdr.cli.json_output import json_output
 from taucmdr.cli.commands.select import COMMAND as select_cmd
 from taucmdr.cli.commands.target.list import COMMAND as target_list_cmd
 from taucmdr.cli.commands.application.list import COMMAND as application_list_cmd
@@ -44,13 +45,20 @@ class ProjectListCommand(ListCommand):
     """Base class for the `list` subcommand of command line views."""
 
     def __init__(self):
+        def _names(attr):
+            return lambda x: [p['name'] for p in x[attr]]
+
         def _name_list(attr):
-            return lambda x: ', '.join([p['name'] for p in x[attr]])
+            return lambda x: ', '.join(_names(attr)(x))
         dashboard_columns = [{'header': 'Name', 'value': 'name', 'align': 'r'},
-                             {'header': 'Targets', 'function': _name_list('targets')},
-                             {'header': 'Applications', 'function': _name_list('applications')},
-                             {'header': 'Measurements', 'function': _name_list('measurements')},
-                             {'header': '# Experiments', 'function': lambda x: len(x['experiments'])}]
+                             {'header': 'Targets', 'function': _name_list('targets'),
+                              'key': 'targets', 'raw': _names('targets')},
+                             {'header': 'Applications', 'function': _name_list('applications'),
+                              'key': 'applications', 'raw': _names('applications')},
+                             {'header': 'Measurements', 'function': _name_list('measurements'),
+                              'key': 'measurements', 'raw': _names('measurements')},
+                             {'header': '# Experiments', 'function': lambda x: len(x['experiments']),
+                              'key': 'experiment_count'}]
         super().__init__(Project, __name__, dashboard_columns=dashboard_columns)
 
     def main(self, argv):
@@ -68,6 +76,9 @@ class ProjectListCommand(ListCommand):
         keys = getattr(args, 'keys', [])
         single = (len(keys) == 1 and len(levels) == 1)
 
+        if getattr(args, 'format', 'text') == 'json' and single and self._list_style(args) != 'short':
+            return self._main_json_nested(args, levels[0], keys[0])
+
         if single:
             proj_name = keys[0]
             self.title_fmt = "Project Configuration (%(storage_path)s)"
@@ -78,7 +89,7 @@ class ProjectListCommand(ListCommand):
 
         retval = super().main(argv)
 
-        if single:
+        if single and getattr(args, 'format', 'text') != 'json':
             storage = levels[0]
             ctrl = Project.controller(storage)
             # pylint: disable=unexpected-keyword-arg
@@ -103,5 +114,21 @@ class ProjectListCommand(ListCommand):
                       'Use `%s` to create or select an experiment.' % select_cmd)
 
         return retval
+
+    def _main_json_nested(self, args, storage, proj_name):
+        style = self._list_style(args)
+        with json_output() as emit:
+            # pylint: disable=unexpected-keyword-arg
+            proj = Project.controller(storage).one({'name': proj_name}, context=False)
+            if not proj:
+                self.parser.error(f"No project with name='{proj_name}'")
+            record = self.records_data([proj], style)[0]
+            for cmd, prop in ((target_list_cmd, 'targets'),
+                              (application_list_cmd, 'applications'),
+                              (measurement_list_cmd, 'measurements'),
+                              (experiment_list_cmd, 'experiments')):
+                record[prop] = cmd.records_data(proj.populate(prop, context=False), style)
+            emit({storage.name: [record]})
+        return EXIT_SUCCESS
 
 COMMAND = ProjectListCommand()
