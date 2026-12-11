@@ -72,6 +72,26 @@ class ListTest(tests.TestCase):
         stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--current', '--format', 'json'])
         self.assertEqual(json.loads(stdout), {'project': []})
 
+    def test_json_current_no_project_selected(self):
+        self.reset_project_storage()
+        Project.controller().unselect()
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--current', '--format', 'json'])
+        self.assertEqual(json.loads(stdout), {'project': []})
+
+    def test_current_no_project_selected(self):
+        self.reset_project_storage()
+        Project.controller().unselect()
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--current'])
+        self.assertIn('No project selected', stdout)
+        self.assertNotIn('No selected experiment', stdout)
+
+    def test_current_none_selected(self):
+        self.reset_project_storage()
+        PROJECT_STORAGE.unset(['experiment'], {'name': 'proj1'}, table_name=Project.name)
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--current'])
+        self.assertIn('No selected experiment', stdout)
+        self.assertNotIn('No project selected', stdout)
+
     def test_json_without_project_storage(self):
         self.assertJsonFailsOutsideProject(['experiment', 'list', '--format', 'json'], 'Project directory not found')
 
