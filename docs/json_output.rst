@@ -21,6 +21,10 @@ standard error, leaves standard output empty, and exits with a non-zero status.
 List commands
 -------------
 
+List commands output a JSON object whose keys are storage levels, in the order ``system``, ``user``,
+``project``.  Only the levels selected with ``-@`` appear (``project`` by default). Selected levels with
+no records are represented as ``[]``.
+
 Output styles
 ~~~~~~~~~~~~~
 
@@ -119,9 +123,12 @@ Experiments
 Projects
 --------
 
-``tau project list`` includes the ``targets``, ``applications``, ``measurements``, and ``experiments``
-belonging to each project.  In dashboard style, these fields are lists of names and ``experiment_count``
-gives the number of experiments.  In short style, the output lists only project names.
+In short style, ``tau project list`` lists only project names.  In long style, each project's ``targets``,
+``applications``, ``measurements``, and ``experiments`` are lists of names.  Dashboard style lists the names
+of targets, applications, and measurements, and replaces ``experiments`` with ``experiment_count``.
+
+When you give exactly one project name and one storage level, long and dashboard styles instead hold the
+project's records in those four fields, in the same style.  Dashboard style also includes ``experiment_count``:
 
 .. code-block:: console
 

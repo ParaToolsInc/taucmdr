@@ -147,3 +147,8 @@ class ListTest(tests.TestCase):
         """Stored base64 values for which decoding fails are returned unchanged."""
         self.assertEqual(LIST_COMMAND.json_value('environment', 'not base64!'), 'not base64!')
         self.assertEqual(LIST_COMMAND.json_value('output', 'bm90IGEgbGl0ZXJhbA=='), 'bm90IGEgbGl0ZXJhbA==')
+
+    def test_json_value_not_string(self):
+        """Stored values that aren't strings are returned unchanged."""
+        self.assertIsNone(LIST_COMMAND.json_value('environment', None))
+        self.assertEqual(LIST_COMMAND.json_value('output', 42), 42)
