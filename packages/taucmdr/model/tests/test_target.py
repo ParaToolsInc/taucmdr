@@ -31,12 +31,14 @@ import tempfile
 from unittest import mock
 from taucmdr import tests
 from taucmdr.error import ConfigurationError, ImmutableRecordError
+from taucmdr.cf.compiler.host import CC
 from taucmdr.cf.compiler.mpi import MPI_CC
 from taucmdr.cf.platforms import DARWIN, HOST_OS
 from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.cli.commands.target.create import COMMAND as target_create_cmd
 from taucmdr.cli.commands.target.list import COMMAND as target_list_cmd
 from taucmdr.model import target
+from taucmdr.model.compiler import Compiler
 from taucmdr.model.target import Target
 from taucmdr.model.experiment import Experiment
 from taucmdr.model.project import Project
@@ -113,6 +115,20 @@ class TargetTest(tests.TestCase):
         targ_ctrl.unset([MPI_CC.keyword], targ.eid)
         self.assertNotIn(MPI_CC.keyword, targ_ctrl.one({'name': 'targ1'}))
         self.assertEqual(targ_ctrl.pop_topic('rebuild_required'), [{MPI_CC.keyword: (old_path, None)}])
+
+    def test_reconfigured_compiler_of_selected_target(self):
+        """A compiler record with the same path but a different configuration reports that a rebuild is required."""
+        self.reset_project_storage()
+        targ_ctrl = Target.controller(PROJECT_STORAGE)
+        targ = targ_ctrl.one({'name': 'targ1'})
+        self.assertTrue(targ.is_selected())
+        old_comp = targ.populate(CC.keyword)
+        data = dict(old_comp, uid=old_comp['uid'] + '-reconfigured', compiler_flags=['-DRECONFIGURED'])
+        new_comp = Compiler.controller(PROJECT_STORAGE).create(data)
+        targ_ctrl.pop_topic('rebuild_required')
+        targ_ctrl.update({CC.keyword: new_comp.eid}, targ.eid)
+        self.assertEqual(targ_ctrl.pop_topic('rebuild_required'),
+                         [{CC.keyword: (old_comp['path'], old_comp['path'])}])
 
     def test_unknown_host_arch(self):
         """A target saved with an architecture this version doesn't know gives a clear error."""

@@ -50,11 +50,13 @@ class ExperimentTest(tests.TestCase):
         expr_ctrl.push_to_topic('rebuild_required', {'MPI_CC': ('/usr/bin/mpicc', None)})
         expr_ctrl.push_to_topic('rebuild_required', {'CC': (None, '/usr/bin/gcc')})
         expr_ctrl.push_to_topic('rebuild_required', {'metrics': (['TIME'], ['TIME', 'PAPI_TOT_CYC'])})
+        expr_ctrl.push_to_topic('rebuild_required', {'CXX': ('/usr/bin/g++', '/usr/bin/g++')})
         self.assertEqual(Experiment.rebuild_required(),
                          "Application rebuild required:\n"
                          "  - MPI_CC is now unset\n"
                          "  - CC is now set to '/usr/bin/gcc'\n"
-                         "  - metrics changed from [TIME] to [TIME, PAPI_TOT_CYC]")
+                         "  - metrics changed from [TIME] to [TIME, PAPI_TOT_CYC]\n"
+                         "  - CXX '/usr/bin/g++' was reconfigured")
         self.assertEqual(Experiment.rebuild_required(), '')
 
     def test_delete_keeps_same_name_in_other_project(self):

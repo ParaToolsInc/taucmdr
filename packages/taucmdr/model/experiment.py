@@ -199,6 +199,9 @@ class Experiment(Model):
                     parts.append(f"  - {attr} is now set to {_fmt(new)}")
                 elif new is None:
                     parts.append("  - %s is now unset" % attr)
+                elif old == new:
+                    # A compiler at the same path can have a different configuration, such as its flags.
+                    parts.append(f"  - {attr} {_fmt(new)} was reconfigured")
                 else:
                     parts.append(f"  - {attr} changed from {_fmt(old)} to {_fmt(new)}")
         return '\n'.join(parts)
