@@ -539,7 +539,7 @@ class Experiment(Model):
             not_found = [i for i in trial_numbers if i not in all_numbers]
             if not_found:
                 raise ConfigurationError("Experiment '%s' has no trial with number(s): %s." %
-                                         (self['name'], ", ".join(not_found)))
+                                         (self['name'], ", ".join(str(n) for n in not_found)))
             return [trial for trial in trials if trial['number'] in trial_numbers]
         found = trials[0]
         for trial in trials[1:]:

@@ -68,6 +68,18 @@ class ShowTest(tests.TestCase):
         self.assertIn('Current trial/metric directory: 2', stdout)
         self.assertNotIn('Current trial/metric directory: 1', stdout)
 
+    def test_missing_trial_number(self):
+        self.reset_project_storage()
+        self.assertManagedBuild(0, CC, [], 'hello.c')
+        self.assertCommandReturnValue(0, create.COMMAND, ['./a.out'])
+        expected = "Experiment 'targ1-app1-sample' has no trial with number(s): 99, 100."
+        with self.assertRaises(ConfigurationError) as context:
+            self.exec_command(show.COMMAND, ['99', '100', '--profile-tool', 'pprof'])
+        self.assertEqual(str(context.exception), expected)
+        stdout, stderr = self.assertNotCommandReturnValue(0, show.COMMAND, ['99', '100', '--format', 'json'])
+        self.assertEqual(stdout, '')
+        self.assertIn(expected, stderr)
+
     def test_profile_file(self):
         """A TAU profile file is shown with the other profiles in its directory."""
         self.reset_project_storage()
