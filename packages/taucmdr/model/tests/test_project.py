@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2016, ParaTools, Inc.
+# Copyright (c) 2016-2026, ParaTools, Inc.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -30,7 +30,17 @@ Functions used for unit tests of project.py.
 """
 
 from taucmdr import tests
+from taucmdr.error import ProjectSelectionError
+from taucmdr.model.project import Project
 
-@tests.not_implemented
+
 class ProjectTest(tests.TestCase):
-    pass
+    """Unit tests for :py:class:`taucmdr.model.project.ProjectController`."""
+
+    def test_unselect(self):
+        self.reset_project_storage()
+        proj_ctrl = Project.controller()
+        self.assertEqual(proj_ctrl.selected()['name'], 'proj1')
+        proj_ctrl.unselect()
+        self.assertRaises(ProjectSelectionError, proj_ctrl.selected)
+        self.assertNotIn('selected_project', proj_ctrl.storage)

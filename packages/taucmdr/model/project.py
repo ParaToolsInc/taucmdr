@@ -117,7 +117,7 @@ class ProjectController(Controller):
             experiment.configure()
 
     def unselect(self):
-        if self.storage.contains({'key': 'selected_profile'}):
+        if 'selected_project' in self.storage:
             del self.storage['selected_project']
 
     def selected(self):
