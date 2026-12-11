@@ -522,10 +522,12 @@ class Controller:
         if not isinstance(affected, list):
             affected = [affected]
         foreign_props = foreign_model.attributes[via]
+        # Records that depend on `record` must be deleted even when the foreign controller's
+        # context, such as the selected project, would hide them.
         if 'model' in foreign_props:
             if 'required' in foreign_props:
                 _heavy_debug("Empty required attr '%s': deleting %s(keys=%s)", via, foreign_model.name, affected)
-                foreign_model.controller(self.storage).delete(affected)
+                foreign_model.controller(self.storage).delete(affected, context=False)
             else:
                 with self.storage as database:
                     database.unset([via], affected, table_name=foreign_model.name)
@@ -536,6 +538,6 @@ class Controller:
                     updated = list(set(foreign_record[via]) - {record.eid})
                     if 'required' in foreign_props and not updated:
                         _heavy_debug("Empty required attr '%s': deleting %s(key=%s)", via, foreign_model.name, key)
-                        foreign_model.controller(database).delete(key)
+                        foreign_model.controller(database).delete(key, context=False)
                     else:
                         database.update({via: updated}, key, table_name=foreign_model.name)
