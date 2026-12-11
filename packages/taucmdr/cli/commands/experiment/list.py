@@ -35,6 +35,7 @@ from taucmdr.cli.json_output import json_output
 from taucmdr.model.project import Project
 from taucmdr.model.experiment import Experiment
 from taucmdr.cli.commands.experiment.select import COMMAND as select_cmd
+from taucmdr.cli.commands.project.select import COMMAND as project_select_cmd
 
 def _data_size_bytes(expr):
     return sum(int(trial.get('data_size', 0)) for trial in expr['trials'])
@@ -81,25 +82,23 @@ class ExperimentListCommand(ListCommand):
 
     def _main(self, args, argv, emit):
         proj = Project.selected()
-
-        if args.current and args.format == 'json':
-            try:
-                records = [proj.experiment()]
-            except ExperimentSelectionError:
-                records = []
+        if not args.current:
+            return super().main(argv)
+        try:
+            expr = None if proj is None else proj.experiment()
+        except ExperimentSelectionError:
+            expr = None
+        if args.format == 'json':
+            records = [] if expr is None else [expr]
             emit({PROJECT_STORAGE.name: self.records_data(records, self._list_style(args))})
-            retval = EXIT_SUCCESS
-        elif args.current:
-            try:
-                expr = proj.experiment()
-            except ExperimentSelectionError:
-                print(util.color_text('No selected experiment: ', 'red') +
-                      'Use `%s` to create or select an experiment.' % select_cmd)
-            else:
-                print(expr['name'])
-            retval = EXIT_SUCCESS
+        elif proj is None:
+            print(util.color_text('No project selected: ', 'red') +
+                  'Use `%s` to select a project.' % project_select_cmd)
+        elif expr is None:
+            print(util.color_text('No selected experiment: ', 'red') +
+                  'Use `%s` to create or select an experiment.' % select_cmd)
         else:
-            retval = super().main(argv)
-        return retval
+            print(expr['name'])
+        return EXIT_SUCCESS
 
 COMMAND = ExperimentListCommand(Experiment, __name__, dashboard_columns=DASHBOARD_COLUMNS, include_storage_flag=False)
