@@ -30,13 +30,17 @@ import os
 import tempfile
 from unittest import mock
 from taucmdr import tests
-from taucmdr.error import ConfigurationError
+from taucmdr.error import ConfigurationError, ImmutableRecordError
 from taucmdr.cf.compiler.mpi import MPI_CC
 from taucmdr.cf.platforms import DARWIN, HOST_OS
 from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.cli.commands.target.list import COMMAND as target_list_cmd
 from taucmdr.model import target
 from taucmdr.model.target import Target
+from taucmdr.model.experiment import Experiment
+from taucmdr.model.project import Project
+from taucmdr.model.tests import add_trial, experiment_in_unselected_project
+from taucmdr.model.trial import Trial
 
 
 class TargetTest(tests.TestCase):
@@ -46,6 +50,39 @@ class TargetTest(tests.TestCase):
         self.reset_project_storage()
         PROJECT_STORAGE.update(data, {'name': 'targ1'}, table_name=Target.name)
         return Target.controller(PROJECT_STORAGE).one({'name': 'targ1'})
+
+    def test_delete_used_in_unselected_project(self):
+        expr = experiment_in_unselected_project(self)
+        name = expr.populate('target')['name']
+        ctrl = Target.controller(PROJECT_STORAGE)
+        with self.assertRaisesRegex(ImmutableRecordError, expr['name']):
+            ctrl.delete({'name': name})
+        self.assertTrue(ctrl.exists({'name': name}))
+
+    def test_delete_used_in_unselected_project_without_data(self):
+        """Deleting a target deletes the experiments that use it in other projects, and their trials."""
+        expr = experiment_in_unselected_project(self, data_size=0)
+        expr_prefix = expr.prefix
+        Target.controller(PROJECT_STORAGE).delete({'name': expr.populate('target')['name']})
+        # pylint: disable=unexpected-keyword-arg
+        self.assertIsNone(Experiment.controller().one(expr.eid, context=False))
+        self.assertFalse(Trial.controller(PROJECT_STORAGE).all(context=False))
+        self.assertFalse(os.path.exists(expr_prefix))
+        self.assertEqual(Project.selected()['name'], 'proj2')
+
+    def test_rename_used_by_experiment(self):
+        self.reset_project_storage()
+        expr = Project.selected().experiment()
+        add_trial(expr)
+        ctrl = Target.controller(PROJECT_STORAGE)
+        with self.assertRaisesRegex(ImmutableRecordError, expr['name']):
+            ctrl.update({'name': 'targ3'}, {'name': 'targ1'})
+        self.assertTrue(ctrl.exists({'name': 'targ1'}))
+
+    def test_edit_used_in_unselected_project(self):
+        expr = experiment_in_unselected_project(self)
+        with self.assertRaisesRegex(ImmutableRecordError, expr['name']):
+            Target.controller(PROJECT_STORAGE).update({'name': 'renamed'}, expr['target'])
 
     @tests.skipUnlessHaveCompiler(MPI_CC)
     def test_unset_compiler_of_selected_target(self):

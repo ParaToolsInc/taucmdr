@@ -549,7 +549,7 @@ class TargetController(Controller):
         changing = self.search(keys, context=context)
         for model in changing:
             expr_ctrl = Experiment.controller()
-            found = expr_ctrl.search({'target': model.eid})
+            found = expr_ctrl.search({'target': model.eid}, context=False)
             used_by = [expr['name'] for expr in found if expr.data_size() > 0]
             if used_by:
                 raise ImmutableRecordError("Target '%s' cannot be modified because "
@@ -577,7 +577,7 @@ class Target(Model):
         from taucmdr.error import ImmutableRecordError
         from taucmdr.model.experiment import Experiment
         expr_ctrl = Experiment.controller()
-        found = expr_ctrl.search({'target': self.eid})
+        found = expr_ctrl.search({'target': self.eid}, context=False)
         used_by = [expr['name'] for expr in found if expr.data_size() > 0]
         if used_by:
             raise ImmutableRecordError("Target '%s' cannot be modified because "

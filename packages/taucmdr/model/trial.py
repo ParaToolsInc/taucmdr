@@ -368,7 +368,8 @@ class Trial(Model):
 
     @property
     def prefix(self):
-        experiment = self.populate('experiment')
+        # The experiment may belong to a project that isn't selected, such as one being deleted.
+        experiment = self.populate('experiment', context=False)
         return os.path.join(experiment.prefix, str(self['number']))
 
     def on_create(self):

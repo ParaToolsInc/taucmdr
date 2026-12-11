@@ -29,12 +29,16 @@
 Functions used for unit tests of project.py.
 """
 
+import os
 from unittest import mock
 from taucmdr import tests
+from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.error import ProjectSelectionError
 from taucmdr.mvc.controller import Controller
 from taucmdr.model.experiment import Experiment
 from taucmdr.model.project import Project
+from taucmdr.model.tests import add_trial, experiment_in_unselected_project
+from taucmdr.model.trial import Trial
 
 
 class ProjectTest(tests.TestCase):
@@ -57,9 +61,15 @@ class ProjectTest(tests.TestCase):
         proj_ctrl = Project.controller()
         proj_ctrl.create({'name': 'proj2'})
         proj1 = proj_ctrl.one({'name': 'proj1'})
-        self.assertTrue(self._project_experiments(proj1))
+        expr = proj1.experiment()
+        add_trial(expr)
+        expr_prefix = expr.prefix
+        self.assertTrue(os.path.isdir(expr_prefix))
         proj_ctrl.delete({'name': 'proj1'})
         self.assertFalse(self._project_experiments(proj1))
+        # pylint: disable=unexpected-keyword-arg
+        self.assertFalse(Trial.controller(PROJECT_STORAGE).all(context=False))
+        self.assertFalse(os.path.exists(expr_prefix))
         self.assertRaises(ProjectSelectionError, proj_ctrl.selected)
         self.assertNotIn('selected_project', proj_ctrl.storage)
 
@@ -72,6 +82,15 @@ class ProjectTest(tests.TestCase):
         proj_ctrl.delete({'name': 'proj1'})
         self.assertFalse(self._project_experiments(proj1))
         self.assertEqual(proj_ctrl.selected()['name'], 'proj2')
+
+    def test_delete_unselected_project_with_trials(self):
+        expr = experiment_in_unselected_project(self)
+        expr_prefix = expr.prefix
+        self.assertTrue(os.path.isdir(expr_prefix))
+        Project.controller().delete({'name': 'proj1'})
+        # pylint: disable=unexpected-keyword-arg
+        self.assertFalse(Trial.controller(PROJECT_STORAGE).all(context=False))
+        self.assertFalse(os.path.exists(expr_prefix))
 
     def test_failed_delete_keeps_selection(self):
         self.reset_project_storage()

@@ -583,7 +583,7 @@ class MeasurementController(Controller):
         changing = self.search(keys, context=context)
         for model in changing:
             expr_ctrl = Experiment.controller()
-            found = expr_ctrl.search({'measurement': model.eid})
+            found = expr_ctrl.search({'measurement': model.eid}, context=False)
             used_by = [expr['name'] for expr in found if expr.data_size() > 0]
             if used_by:
                 raise ImmutableRecordError("Measurement '%s' cannot be modified because "
@@ -613,7 +613,7 @@ class Measurement(Model):
         from taucmdr.error import ImmutableRecordError
         from taucmdr.model.experiment import Experiment
         expr_ctrl = Experiment.controller()
-        found = expr_ctrl.search({'measurement': self.eid})
+        found = expr_ctrl.search({'measurement': self.eid}, context=False)
         used_by = [expr['name'] for expr in found if expr.data_size() > 0]
         if used_by:
             raise ImmutableRecordError("Measurement '%s' cannot be modified because "
