@@ -37,7 +37,10 @@ from taucmdr.error import ProjectSelectionError
 from taucmdr.mvc.controller import Controller
 from taucmdr.model.experiment import Experiment
 from taucmdr.model.project import Project
-from taucmdr.model.tests import add_trial, experiment_in_unselected_project
+from taucmdr.model.application import Application
+from taucmdr.model.measurement import Measurement
+from taucmdr.model.target import Target
+from taucmdr.model.tests import add_trial, experiment_in_unselected_project, same_named_experiment_in_new_project
 from taucmdr.model.trial import Trial
 
 
@@ -91,6 +94,18 @@ class ProjectTest(tests.TestCase):
         # pylint: disable=unexpected-keyword-arg
         self.assertFalse(Trial.controller(PROJECT_STORAGE).all(context=False))
         self.assertFalse(os.path.exists(expr_prefix))
+
+    def test_delete_keeps_other_projects_records(self):
+        expr1, expr2 = same_named_experiment_in_new_project(self)
+        expr2_prefix = expr2.prefix
+        proj2 = Project.controller().one({'name': 'proj2'})
+        Project.controller().delete({'name': 'proj1'})
+        # pylint: disable=unexpected-keyword-arg
+        self.assertIsNotNone(Experiment.controller().one(expr2.eid, context=False))
+        self.assertTrue(Trial.controller(PROJECT_STORAGE).search({'experiment': expr2.eid}))
+        self.assertTrue(os.path.isdir(expr2_prefix))
+        for attr, model in ('target', Target), ('application', Application), ('measurement', Measurement):
+            self.assertEqual(model.controller(PROJECT_STORAGE).one(expr1[attr])['projects'], [proj2.eid])
 
     def test_failed_delete_keeps_selection(self):
         self.reset_project_storage()

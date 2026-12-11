@@ -34,6 +34,7 @@ from taucmdr.error import ConfigurationError, ImmutableRecordError
 from taucmdr.cf.compiler.mpi import MPI_CC
 from taucmdr.cf.platforms import DARWIN, HOST_OS
 from taucmdr.cf.storage.levels import PROJECT_STORAGE
+from taucmdr.cli.commands.target.create import COMMAND as target_create_cmd
 from taucmdr.cli.commands.target.list import COMMAND as target_list_cmd
 from taucmdr.model import target
 from taucmdr.model.target import Target
@@ -69,6 +70,22 @@ class TargetTest(tests.TestCase):
         self.assertFalse(Trial.controller(PROJECT_STORAGE).all(context=False))
         self.assertFalse(os.path.exists(expr_prefix))
         self.assertEqual(Project.selected()['name'], 'proj2')
+
+    def test_delete_keeps_experiments_of_other_targets(self):
+        self.reset_project_storage()
+        self.assertCommandReturnValue(0, target_create_cmd, ['targ2'])
+        expr1 = Project.selected().experiment()
+        expr2 = Experiment.controller(PROJECT_STORAGE).create({
+            'name': 'exp2', 'project': expr1['project'],
+            'target': Target.controller(PROJECT_STORAGE).one({'name': 'targ2'}).eid,
+            'application': expr1['application'], 'measurement': expr1['measurement']})
+        add_trial(expr1, data_size=0)
+        add_trial(expr2)
+        Target.controller(PROJECT_STORAGE).delete({'name': 'targ1'})
+        # pylint: disable=unexpected-keyword-arg
+        self.assertIsNone(Experiment.controller().one(expr1.eid, context=False))
+        self.assertIsNotNone(Experiment.controller().one(expr2.eid, context=False))
+        self.assertTrue(Trial.controller(PROJECT_STORAGE).search({'experiment': expr2.eid}))
 
     def test_rename_used_by_experiment(self):
         self.reset_project_storage()
