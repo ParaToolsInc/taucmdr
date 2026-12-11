@@ -28,7 +28,12 @@
 
 import json
 from taucmdr import tests
+from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.cli.commands.target.metrics import COMMAND as METRICS_COMMAND
+from taucmdr.error import UnsupportedFeatureError
+from taucmdr.model.target import Target
+
+CUPTI_UNSUPPORTED = "TAU Commander cannot list CUPTI metrics yet."
 
 
 class MetricsTest(tests.TestCase):
@@ -57,3 +62,32 @@ class MetricsTest(tests.TestCase):
     def test_json_without_project_storage(self):
         self.assertJsonFailsOutsideProject(['target', 'metrics', 'targ1', '--format', 'json'],
                                            'Project directory not found')
+
+    def test_cupti_on_cuda_target(self):
+        self.reset_project_storage()
+        PROJECT_STORAGE.update({'cuda_toolkit': '/opt/cuda'}, {'name': 'targ1'}, table_name=Target.name)
+        with self.assertRaises(UnsupportedFeatureError) as context:
+            self.exec_command(METRICS_COMMAND, ['targ1', '--systems', 'CUPTI'])
+        self.assertEqual(str(context.exception), CUPTI_UNSUPPORTED)
+        stdout, stderr = self.assertNotCommandReturnValue(
+            0, METRICS_COMMAND, ['targ1', '--systems', 'CUPTI', '--format', 'json'])
+        self.assertEqual(stdout, '')
+        self.assertIn(CUPTI_UNSUPPORTED, stderr)
+
+    def test_cupti_without_cuda(self):
+        self.reset_project_storage()
+        PROJECT_STORAGE.unset(['cuda_toolkit'], {'name': 'targ1'}, table_name=Target.name)
+        argv = ['targ1', '--systems', 'CUPTI', '--format', 'json']
+        stdout, _ = self.assertCommandReturnValue(0, METRICS_COMMAND, argv)
+        self.assertEqual(json.loads(stdout), {'CUPTI': {}})
+
+    # TODO drop this test when CUPTI metrics listing is supported
+    def test_all_omits_cupti(self):
+        self.reset_project_storage()
+        # Without PAPI, the PAPI systems are listed but empty, so PAPI needn't be built.
+        PROJECT_STORAGE.update({'cuda_toolkit': '/opt/cuda'}, {'name': 'targ1'}, table_name=Target.name)
+        PROJECT_STORAGE.unset(['papi_source'], {'name': 'targ1'}, table_name=Target.name)
+        stdout, _ = self.assertCommandReturnValue(0, METRICS_COMMAND, ['targ1', '--all', '--format', 'json'])
+        self.assertEqual(list(json.loads(stdout)), ['TAU', 'PAPI_PRESET', 'PAPI_NATIVE'])
+        stdout, _ = self.assertCommandReturnValue(0, METRICS_COMMAND, ['targ1', '--all'])
+        self.assertNotIn('CUPTI', stdout)
