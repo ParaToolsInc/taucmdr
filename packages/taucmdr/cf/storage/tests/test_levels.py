@@ -137,6 +137,21 @@ class LevelsTest(tests.TestCase):
             self.assertCleanExit(proc)
         return proc
 
+    def test_levels_closed_at_exit(self):
+        """Databases opened by reading a storage level are closed when the process exits."""
+        code = ('from taucmdr.cf.storage import levels\n'
+                'print(levels.USER_STORAGE.count(), levels.SYSTEM_STORAGE.count())\n')
+        for backend in _BACKENDS:
+            with self.subTest(backend=backend):
+                root, user, _ = self._dirs()
+                system = os.path.join(root, 'system')
+                os.mkdir(system)
+                env = tests.storage_env(backend, user, system)
+                proc = tests.run_python_subprocess(['-W', 'default', '-c', code], env=env)
+                self.assertSucceeded(proc)
+                self.assertEqual(proc.stdout.split(), ['0', '0'])
+                self.assertNotIn('ResourceWarning', proc.stderr)
+
     def test_no_system_level(self):
         for backend in _BACKENDS:
             with self.subTest(backend=backend):
