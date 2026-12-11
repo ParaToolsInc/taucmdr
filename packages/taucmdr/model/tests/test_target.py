@@ -31,6 +31,7 @@ import tempfile
 from unittest import mock
 from taucmdr import tests
 from taucmdr.error import ConfigurationError
+from taucmdr.cf.compiler.mpi import MPI_CC
 from taucmdr.cf.platforms import DARWIN, HOST_OS
 from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.cli.commands.target.list import COMMAND as target_list_cmd
@@ -45,6 +46,19 @@ class TargetTest(tests.TestCase):
         self.reset_project_storage()
         PROJECT_STORAGE.update(data, {'name': 'targ1'}, table_name=Target.name)
         return Target.controller(PROJECT_STORAGE).one({'name': 'targ1'})
+
+    @tests.skipUnlessHaveCompiler(MPI_CC)
+    def test_unset_compiler_of_selected_target(self):
+        """Unsetting a compiler of the selected target reports that a rebuild is required."""
+        self.reset_project_storage()
+        targ_ctrl = Target.controller(PROJECT_STORAGE)
+        targ = targ_ctrl.one({'name': 'targ1'})
+        self.assertTrue(targ.is_selected())
+        old_path = targ.populate(MPI_CC.keyword)['path']
+        targ_ctrl.pop_topic('rebuild_required')
+        targ_ctrl.unset([MPI_CC.keyword], targ.eid)
+        self.assertNotIn(MPI_CC.keyword, targ_ctrl.one({'name': 'targ1'}))
+        self.assertEqual(targ_ctrl.pop_topic('rebuild_required'), [{MPI_CC.keyword: (old_path, None)}])
 
     def test_unknown_host_arch(self):
         """A target saved with an architecture this version doesn't know gives a clear error."""
