@@ -94,18 +94,15 @@ class ProjectController(Controller):
             raise InternalError("Projects may only be created in project-level storage")
         return super().create(data)
 
-    def delete(self, keys):
+    def delete(self, keys, context=True):
         to_delete = self.one(keys)
-
         try:
-            selected = self.selected()
+            deleting_selected = self.selected() == to_delete
         except ProjectSelectionError:
-            pass
-        else:
-            if selected == to_delete:
-                self.unselect()
-
-        super().delete(keys)
+            deleting_selected = False
+        super().delete(keys, context=context)
+        if deleting_selected:
+            self.unselect()
 
     def select(self, project, experiment=None):
         self.storage['selected_project'] = project.eid

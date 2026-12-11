@@ -130,8 +130,8 @@ class ExperimentController(Controller):
         """Default match_any to False to prevent matches outside the selected project."""
         return super()._check_unique(data, match_any)
 
-    def delete(self, keys):
-        return super().delete(keys)
+    def delete(self, keys, context=True):
+        return super().delete(keys, context=context)
 
 
 class Experiment(Model):
