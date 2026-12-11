@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2015, ParaTools, Inc.
+# Copyright (c) 2015-2026, ParaTools, Inc.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -28,20 +28,28 @@
 
 from taucmdr import util, EXIT_SUCCESS
 from taucmdr.error import ExperimentSelectionError
+from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.cli.cli_view import ListCommand
+from taucmdr.cli.json_output import json_output
 from taucmdr.model.project import Project
 from taucmdr.model.experiment import Experiment
 from taucmdr.cli.commands.experiment.select import COMMAND as select_cmd
 
+def _data_size_bytes(expr):
+    return sum(int(trial.get('data_size', 0)) for trial in expr['trials'])
+
+
 def data_size(expr):
-    return util.human_size(sum(int(trial.get('data_size', 0)) for trial in expr['trials']))
+    return util.human_size(_data_size_bytes(expr))
+
 
 DASHBOARD_COLUMNS = [{'header': 'Name', 'value': 'name', 'align': 'r'},
-                     {'header': 'Trials', 'function': lambda x: len(x['trials'])},
-                     {'header': 'Data Size', 'function': data_size},
-                     {'header': 'Target', 'function': lambda x: x['target']['name']},
-                     {'header': 'Application', 'function': lambda x: x['application']['name']},
-                     {'header': 'Measurement', 'function': lambda x: x['measurement']['name']},
+                     {'header': 'Trials', 'key': 'trial_count', 'function': lambda x: len(x['trials']),
+                      'raw': lambda x: len(x['trials'])},
+                     {'header': 'Data Size', 'key': 'data_size', 'function': data_size, 'raw': _data_size_bytes},
+                     {'header': 'Target', 'key': 'target', 'function': lambda x: x['target']['name']},
+                     {'header': 'Application', 'key': 'application', 'function': lambda x: x['application']['name']},
+                     {'header': 'Measurement', 'key': 'measurement', 'function': lambda x: x['measurement']['name']},
                      {'header': 'Record Output', 'value': 'record_output'},
                      {'header': 'TAU Makefile', 'value': 'tau_makefile'}]
 
@@ -51,7 +59,7 @@ class ExperimentListCommand(ListCommand):
     def _construct_parser(self):
         parser = super()._construct_parser()
         parser.add_argument('--current',
-                            help="List current trial",
+                            help="show the selected experiment",
                             default=False,
                             const=True,
                             action="store_const")
@@ -70,7 +78,15 @@ class ExperimentListCommand(ListCommand):
 
         proj = Project.selected()
 
-        if args.current:
+        if args.current and args.format == 'json':
+            with json_output() as emit:
+                try:
+                    records = [proj.experiment()]
+                except ExperimentSelectionError:
+                    records = []
+                emit({PROJECT_STORAGE.name: self.records_data(records, self._list_style(args))})
+            retval = EXIT_SUCCESS
+        elif args.current:
             try:
                 expr = proj.experiment()
             except ExperimentSelectionError:

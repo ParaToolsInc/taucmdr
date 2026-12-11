@@ -595,11 +595,15 @@ class ListCommand(AbstractCliView):
                 document[storage.name] = self.records_data(records, style)
         return document
 
+    def _list_style(self, args):
+        fmt = getattr(args, 'format', 'text')
+        return getattr(args, 'style', None) or ('long' if fmt == 'json' else self.default_style)
+
     def main(self, argv):
         args = self._parse_args(argv)
         keys = getattr(args, 'keys', None)
         fmt = getattr(args, 'format', 'text')
-        style = getattr(args, 'style', None) or ('long' if fmt == 'json' else self.default_style)
+        style = self._list_style(args)
         storage_levels = arguments.parse_storage_flag(args)
 
         context = True
