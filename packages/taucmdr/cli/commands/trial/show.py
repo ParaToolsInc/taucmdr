@@ -66,7 +66,7 @@ class TrialShowCommand(AbstractCommand):
     def main(self, argv):
         args = self._parse_args(argv)
         profile_tools = getattr(args, 'profile_tools', None)
-        trace_tools = getattr(args, 'trace_tools', None)
+        trace_tools = getattr(args, 'trace_tool', None)
         data_files = []
         trial_numbers = []
         for num in getattr(args, 'trial_numbers', []) + getattr(args, 'data_files', []):
