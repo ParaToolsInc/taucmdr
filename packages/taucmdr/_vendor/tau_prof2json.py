@@ -31,7 +31,8 @@
 # **  CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 # *****************************************************************************
 #
-# This file is TAU's tools/src/tau_prof2json.py at tau2 commit da496c4cd (2026-10-22, released in TAU 2.36).
+# This file is TAU's tools/src/tau_prof2json.py at tau2 commit da496c4cd (2026-10-22, released in TAU 2.36),
+# with local fixes for TAU Commander.
 #
 """Convert TAU text profile directories to JSON.
 
@@ -76,7 +77,8 @@ ATTRIBUTE_RE = re.compile(
     r"<attribute>\s*<name>(.*?)</name>\s*<value>(.*?)</value>\s*</attribute>",
     re.DOTALL,
 )
-PROFILE_NAME_RE = re.compile(r"^profile\.(\d+)\.(\d+)\.(\d+)$")
+# The node is -1 when MPI (or similar) was never initialized.
+PROFILE_NAME_RE = re.compile(r"^profile\.(-?\d+)\.(\d+)\.(\d+)$")
 MULTI_DIR_RE = re.compile(r"^MULTI_+.+$")
 FORMAT_VERSION = "1.0"
 TIME_METRICS = {"TIME", "P_WALL_CLOCK_TIME", "P_VIRTUAL_TIME"}
@@ -672,7 +674,12 @@ def _application_for(workflow, component_name, app_name):
     return app_id
 
 
-def _build_workflow_component(workflow, component_name, application, profiles):
+def _build_workflow_component(workflow, component_name, application, profiles, assigned):
+    """Fill in the component for one input directory and add it to `assigned`.
+
+    A component from the workflow file is used if its name is the directory's path
+    or basename and no other directory has it; otherwise a new one is created.
+    """
     metadata = next(
         (
             thread_metadata
@@ -726,21 +733,28 @@ def _build_workflow_component(workflow, component_name, application, profiles):
             item
             for item in components
             if item.get("name") in (component_name, component_basename)
+            and not any(item is other for other in assigned)
         ),
         None,
     )
     if component is None:
+        component_id = 1 + max(
+            (item["id"] for item in components if isinstance(item.get("id"), int)),
+            default=0,
+        )
         component = OrderedDict(
             (
-                ("id", app_id),
+                ("id", component_id),
                 ("name", app_name),
                 ("location-id", 1),
                 ("application-id", app_id),
             )
         )
         components.append(component)
+    assigned.append(component)
     if start_timestamp is not None:
         component["start-timestamp"] = str(start_timestamp)
+    if end_timestamp is not None:
         component["end-timestamp"] = str(end_timestamp)
         if end_estimated:
             component["end-timestamp-estimated"] = True
@@ -760,6 +774,7 @@ def _build_workflow_component(workflow, component_name, application, profiles):
     )
     if start_timestamp is not None:
         instance["start-timestamp"] = str(start_timestamp)
+    if end_timestamp is not None:
         instance["end-timestamp"] = str(end_timestamp)
         if end_estimated:
             instance["end-timestamp-estimated"] = True
@@ -1072,7 +1087,13 @@ def main(arguments=None):
     workflow_start = None
     workflow_end = None
     metric_names = OrderedDict()
+    assigned = []
     for indir in args.indir:
+        if indir == "Workflow metadata":
+            raise ValueError(
+                "{0}: this key is reserved for workflow metadata; "
+                "use ./{0} instead".format(indir)
+            )
         print("Processing: {}".format(indir), file=sys.stderr)
         application, profiles = _load_directory(indir)
         if args.summary:
@@ -1081,10 +1102,11 @@ def main(arguments=None):
         for metric in application["Metrics"]:
             metric_names[metric] = None
         start, end = _build_workflow_component(
-            workflow, indir, application, profiles
+            workflow, indir, application, profiles, assigned
         )
         if start is not None:
             workflow_start = start if workflow_start is None else min(workflow_start, start)
+        if end is not None:
             workflow_end = end if workflow_end is None else max(workflow_end, end)
     if workflow_start is not None and workflow_end is not None:
         _workflow_instance(workflow)["execution_time"] = workflow_end - workflow_start
