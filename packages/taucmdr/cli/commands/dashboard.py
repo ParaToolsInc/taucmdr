@@ -44,7 +44,7 @@ class DashboardCommand(AbstractCommand):
         style_dest = 'style'
         style_group = parser.add_mutually_exclusive_group()
         style_group.add_argument('-d', '--dashboard',
-                                 help="show data in a fancy dasboard",
+                                 help="show data in a fancy dashboard",
                                  const='dashboard', action='store_const', dest=style_dest,
                                  default=arguments.SUPPRESS)
         style_group.add_argument('-l', '--long',

@@ -27,7 +27,7 @@
 """JSON output for commands.
 
 Commands that support ``--format json`` are required to write a single JSON document, and
-nothing else, to stdout. Any non-JSON output that would normally be written to stdout is 
+nothing else, to stdout. Any non-JSON output that would normally be written to stdout is
 instead redirected to stderr.
 """
 
@@ -93,7 +93,7 @@ def json_output():
     except (SystemExit, GeneratorExit):
         raise
     except BaseException as err:  # pylint: disable=broad-exception-caught
-        # Report now, while console logging is still written to stderr. 
+        # Report now, while console logging is still written to stderr.
         # Once the streams are restored, the top-level excepthook would write the report to stdout.
         raise SystemExit(error.report_exception(type(err), err, err.__traceback__)) from err
     finally:
