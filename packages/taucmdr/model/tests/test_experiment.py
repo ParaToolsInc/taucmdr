@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2016, ParaTools, Inc.
+# Copyright (c) 2016-2026, ParaTools, Inc.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -31,7 +31,22 @@ Functions used for unit tests of experiment.py.
 
 
 from taucmdr import tests
+from taucmdr.model.experiment import Experiment
 
-@tests.not_implemented
+
 class ExperimentTest(tests.TestCase):
-    pass
+    """Unit tests for :py:class:`taucmdr.model.experiment.Experiment`."""
+
+    def test_rebuild_required(self):
+        self.reset_project_storage()
+        expr_ctrl = Experiment.controller()
+        expr_ctrl.pop_topic('rebuild_required')
+        expr_ctrl.push_to_topic('rebuild_required', {'MPI_CC': ('/usr/bin/mpicc', None)})
+        expr_ctrl.push_to_topic('rebuild_required', {'CC': (None, '/usr/bin/gcc')})
+        expr_ctrl.push_to_topic('rebuild_required', {'metrics': (['TIME'], ['TIME', 'PAPI_TOT_CYC'])})
+        self.assertEqual(Experiment.rebuild_required(),
+                         "Application rebuild required:\n"
+                         "  - MPI_CC is now unset\n"
+                         "  - CC is now set to '/usr/bin/gcc'\n"
+                         "  - metrics changed from [TIME] to [TIME, PAPI_TOT_CYC]")
+        self.assertEqual(Experiment.rebuild_required(), '')

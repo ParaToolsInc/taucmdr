@@ -194,14 +194,13 @@ class Experiment(Model):
             return ''
         parts = ["Application rebuild required:"]
         for changed in rebuild_required:
-            for attr, change in changed.items():
-                old, new = (_fmt(x) for x in change)
+            for attr, (old, new) in changed.items():
                 if old is None:
-                    parts.append(f"  - {attr} is now set to {new}")
+                    parts.append(f"  - {attr} is now set to {_fmt(new)}")
                 elif new is None:
                     parts.append("  - %s is now unset" % attr)
                 else:
-                    parts.append(f"  - {attr} changed from {old} to {new}")
+                    parts.append(f"  - {attr} changed from {_fmt(old)} to {_fmt(new)}")
         return '\n'.join(parts)
 
     @property
