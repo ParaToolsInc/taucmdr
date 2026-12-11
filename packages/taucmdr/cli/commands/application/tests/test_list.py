@@ -30,12 +30,23 @@ Functions used for unit tests of list.py.
 """
 
 import json
+import os
+import tempfile
 from taucmdr import tests
 from taucmdr.cli.commands.application.delete import COMMAND as DELETE_COMMAND
 from taucmdr.cli.commands.application.list import COMMAND as LIST_COMMAND
 
 class ListTest(tests.TestCase):
     """Tests for :any:`application.list`."""
+
+    def test_json_verbose(self):
+        self.reset_project_storage()
+        with tempfile.TemporaryDirectory() as user:
+            proc = tests.run_tau_subprocess(['-v', 'application', 'list', '--format', 'json'],
+                                            os.environ.get('__TAUCMDR_DB_BACKEND__'), os.getcwd(), user)
+        self.assertSucceeded(proc)
+        self.assertEqual(json.loads(proc.stdout)['project'][0]['name'], 'app1')
+        self.assertIn('Verbosity level', proc.stderr)
 
     def test_list(self):
         self.reset_project_storage()

@@ -30,6 +30,8 @@ Functions used for unit tests of logger.py.
 """
 
 import os
+import sys
+from io import StringIO
 from unittest import mock
 from taucmdr import logger, tests
 
@@ -57,3 +59,35 @@ class TerminalSizeTest(tests.TestCase):
 
     def test_invalid(self):
         self.assertEqual(self._size({'COLUMNS': 'wide', 'LINES': '50'}, detected=(100, 40)), (100, 50))
+
+
+class ConsoleStreamTest(tests.TestCase):
+    """Tests for console log messages being written to the correct stream for their type."""
+
+    def test_debug_on_stderr(self):
+        # pylint: disable=protected-access
+        stdout, stderr = StringIO(), StringIO()
+        test_logger = logger.get_logger(__name__)
+        orig_level = logger.LOG_LEVEL
+        orig_stream = logger._STDOUT_HANDLER.stream
+        try:
+            logger.set_log_level('DEBUG')
+            logger._STDOUT_HANDLER.stream = stdout
+            with mock.patch.object(sys, 'stdout', stdout), mock.patch.object(sys, 'stderr', stderr):
+                test_logger.debug('debug message')
+                test_logger.info('info message')
+                test_logger.warning('warning message')
+        finally:
+            logger.set_log_level(orig_level)
+            logger._STDOUT_HANDLER.stream = orig_stream
+        self.assertIn('debug message', stderr.getvalue())
+        self.assertNotIn('debug message', stdout.getvalue())
+        self.assertIn('info message', stdout.getvalue())
+        self.assertIn('warning message', stdout.getvalue())
+        self.assertNotIn('info message', stderr.getvalue())
+
+    def test_debug_hidden_by_default(self):
+        stderr = StringIO()
+        with mock.patch.object(sys, 'stderr', stderr):
+            logger.get_logger(__name__).debug('debug message')
+        self.assertNotIn('debug message', stderr.getvalue())
