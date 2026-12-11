@@ -63,7 +63,7 @@ def profile_json(dataset, extra_args):
         raise ConfigurationError("No TAU profiles exist to convert")
     try:
         with contextlib.redirect_stdout(StringIO()) as out:
-            tau_prof2json.main([*extra_args, *paths])
+            tau_prof2json.main([*extra_args, '--', *paths])
     except (OSError, ValueError) as err:
         raise ConfigurationError(str(err)) from err
     return out.getvalue()
@@ -107,16 +107,16 @@ class TrialShowCommand(AbstractCommand):
         return parser
 
     @staticmethod
-    def _dataset(data_files, trial_numbers, get_data_format):
+    def _dataset(data_files, trial_numbers, get_data_format, postprocess=True):
         dataset = {}
         if not (data_files or trial_numbers):
             expr = Project.selected().experiment()
-            for fmt, path in expr.trials()[0].get_data_files().items():
+            for fmt, path in expr.trials()[0].get_data_files(postprocess=postprocess).items():
                 dataset[fmt] = [path]
         elif trial_numbers:
             expr = Project.selected().experiment()
             for trial in expr.trials(trial_numbers):
-                for fmt, path in trial.get_data_files().items():
+                for fmt, path in trial.get_data_files(postprocess=postprocess).items():
                     dataset.setdefault(fmt, []).append(path)
         for path in data_files:
             fmt = get_data_format(path)
@@ -153,7 +153,7 @@ class TrialShowCommand(AbstractCommand):
         if args.format == 'json':
             extra_args = [flag for flag, wanted in (('--summary', args.summary), ('--compact', args.compact)) if wanted]
             with json_output.json_output() as emit:
-                dataset = self._dataset(data_files, trial_numbers, TauInstallation.get_data_format)
+                dataset = self._dataset(data_files, trial_numbers, TauInstallation.get_data_format, postprocess=False)
                 emit(profile_json(dataset, extra_args), raw=True)
             return EXIT_SUCCESS
 

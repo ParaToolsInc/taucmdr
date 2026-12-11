@@ -30,7 +30,6 @@ See http://en.wikipedia.org/wiki/Model-view-controller
 """
 
 import sys
-from contextlib import nullcontext
 from datetime import datetime, timezone
 import termcolor
 from texttable import Texttable as OriginalTexttable
@@ -539,23 +538,17 @@ class ListCommand(AbstractCliView):
         add_format_flag(parser)
         return parser
 
-    def _list_records(self, storage_levels, keys, style, context=True, fmt='text'):
+    def _list_records(self, storage_levels, keys, style, context=True):
         """Shows record data via `print`.
 
         Args:
             storage_levels (list): Storage levels to query, e.g. ['user', 'project']
             keys (list): Keys to match to the model's key attribute.
             style (str): Style in which to format records.
-            fmt (str): 'text' or 'json'.
 
         Returns:
             int: :any:`EXIT_SUCCESS` if successful.
         """
-        if fmt == 'json':
-            with json_output() as emit:
-                emit(self._json_records(storage_levels, keys, style, context))
-            return EXIT_SUCCESS
-
         project_ctl = self.model.controller(PROJECT_STORAGE)
         user_ctl = self.model.controller(USER_STORAGE)
         system_ctl = self.model.controller(SYSTEM_STORAGE) if SYSTEM_STORAGE is not None else None
@@ -616,9 +609,13 @@ class ListCommand(AbstractCliView):
         fmt = getattr(args, 'format', 'text')
         style = self._list_style(args)
         storage_levels = [l.name for l in arguments.parse_storage_flag(args)]
-        with json_output() if fmt == 'json' else nullcontext():
-            context = self._project_filter(args)
-            return self._list_records(storage_levels, keys, style, context=context, fmt=fmt)
+        if fmt == 'json':
+            with json_output() as emit:
+                context = self._project_filter(args)
+                emit(self._json_records(storage_levels, keys, style, context))
+            return EXIT_SUCCESS
+        context = self._project_filter(args)
+        return self._list_records(storage_levels, keys, style, context=context)
 
     def _retrieve_records(self, ctrl, keys, context=True):
         """Retrieve modeled data from the controller.

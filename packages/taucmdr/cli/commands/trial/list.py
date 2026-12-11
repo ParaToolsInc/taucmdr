@@ -67,7 +67,7 @@ class TrialListCommand(ListCommand):
         if key in ('environment', 'output'):
             try:
                 decoded = ast.literal_eval(base64.standard_b64decode(val).decode())
-            except (ValueError, SyntaxError, binascii.Error):
+            except (TypeError, ValueError, SyntaxError, binascii.Error):
                 return val
             if key == 'output':
                 if isinstance(decoded, (list, tuple)) and all(isinstance(line, str) for line in decoded):
