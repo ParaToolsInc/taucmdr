@@ -32,18 +32,32 @@ Functions used for unit tests of measurement.py.
 
 from unittest import mock
 from taucmdr import tests, EXIT_SUCCESS
-from taucmdr.error import IncompatibleRecordError
+from taucmdr.error import ImmutableRecordError, IncompatibleRecordError
 from taucmdr.cf.platforms import DARWIN, HOST_OS
+from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.cli.commands.measurement.create import COMMAND as measurement_create_cmd
 from taucmdr.cli.commands.select import COMMAND as select_cmd
 from taucmdr.cli.commands.target.create import COMMAND as target_create_cmd
 from taucmdr.model.experiment import Experiment
 from taucmdr.model.measurement import Measurement
+from taucmdr.model.tests import experiment_in_unselected_project
 
 
-@tests.not_implemented
 class MeasurementTest(tests.TestCase):
-    pass
+    """Tests for :any:`taucmdr.model.measurement.Measurement`."""
+
+    def test_delete_used_in_unselected_project(self):
+        expr = experiment_in_unselected_project(self)
+        name = expr.populate('measurement')['name']
+        ctrl = Measurement.controller(PROJECT_STORAGE)
+        with self.assertRaisesRegex(ImmutableRecordError, expr['name']):
+            ctrl.delete({'name': name})
+        self.assertTrue(ctrl.exists({'name': name}))
+
+    def test_edit_used_in_unselected_project(self):
+        expr = experiment_in_unselected_project(self)
+        with self.assertRaisesRegex(ImmutableRecordError, expr['name']):
+            Measurement.controller(PROJECT_STORAGE).update({'name': 'renamed'}, expr['measurement'])
 
 
 class InstrumentationTest(tests.TestCase):

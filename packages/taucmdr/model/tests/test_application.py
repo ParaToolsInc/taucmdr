@@ -32,6 +32,7 @@ Functions used for unit tests of application.py.
 import os
 from unittest import mock
 from taucmdr import tests, EXIT_SUCCESS
+from taucmdr.error import ImmutableRecordError
 from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.cli.commands.application.copy import COMMAND as copy_cmd
 from taucmdr.cli.commands.application.edit import COMMAND as edit_cmd
@@ -41,6 +42,7 @@ from taucmdr.cf.platforms import CRAY_CNL, LINUX
 from taucmdr.model.application import Application, linkage_default
 from taucmdr.model.experiment import Experiment
 from taucmdr.model.measurement import Measurement
+from taucmdr.model.tests import experiment_in_unselected_project
 
 
 class LinkageDefaultTest(tests.TestCase):
@@ -80,6 +82,19 @@ class ApplicationTest(tests.TestCase):
         with mock.patch.object(Experiment, 'configure'):
             self.assertCommandReturnValue(EXIT_SUCCESS, select_cmd,
                                           ['--target', 'targ1', '--application', 'app1', '--measurement', 'profile'])
+
+    def test_delete_used_in_unselected_project(self):
+        expr = experiment_in_unselected_project(self)
+        name = expr.populate('application')['name']
+        ctrl = Application.controller(PROJECT_STORAGE)
+        with self.assertRaisesRegex(ImmutableRecordError, expr['name']):
+            ctrl.delete({'name': name})
+        self.assertTrue(ctrl.exists({'name': name}))
+
+    def test_edit_used_in_unselected_project(self):
+        expr = experiment_in_unselected_project(self)
+        with self.assertRaisesRegex(ImmutableRecordError, expr['name']):
+            Application.controller(PROJECT_STORAGE).update({'name': 'renamed'}, expr['application'])
 
 
 class EncourageTest(tests.TestCase):

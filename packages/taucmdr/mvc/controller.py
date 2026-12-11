@@ -334,8 +334,10 @@ class Controller:
                         self._associate(model, foreign_cls, added, via)
                     if deled:
                         self._disassociate(model, foreign_cls, deled, via)
-            updated_records = self.search(keys)
-            for model in updated_records:
+            # Look records up by ID, because `data` may change the fields that `keys` matched, such as a name.
+            for old_model in old_records:
+                # pylint: disable=unexpected-keyword-arg
+                model = self.one(old_model.eid, context=False)
                 model.check_compatibility(model)
                 model.on_update(changes[model.eid])
 
