@@ -153,12 +153,8 @@ class TrialShowCommand(AbstractCommand):
         if args.format == 'json':
             extra_args = [flag for flag, wanted in (('--summary', args.summary), ('--compact', args.compact)) if wanted]
             with json_output.json_output() as emit:
-                try:
-                    dataset = self._dataset(data_files, trial_numbers, TauInstallation.get_data_format)
-                    emit(profile_json(dataset, extra_args), raw=True)
-                except ConfigurationError as err:
-                    # Report the error while logging still goes to stderr, so stdout stays empty.
-                    return err.handle(type(err), err, err.__traceback__)
+                dataset = self._dataset(data_files, trial_numbers, TauInstallation.get_data_format)
+                emit(profile_json(dataset, extra_args), raw=True)
             return EXIT_SUCCESS
 
         tau = TauInstallation.get_minimal()

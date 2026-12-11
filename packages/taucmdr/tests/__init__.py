@@ -435,6 +435,25 @@ class TestCase(unittest.TestCase):
         self.assertCleanExit(proc)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
+    def assertJsonFailsOutsideProject(self, args, message):
+        """Check that ``tau`` with `args`, run in a directory with no project, reports `message` only on stderr and fails.
+
+        The command runs in a new directory outside the test's working directory, which may hold a project.
+
+        Args:
+            args (list): Arguments to ``tau``.
+            message (str): Text expected in stderr, with the logger's line wrapping and ``[TAU]`` prefixes removed.
+        """
+        with tempfile.TemporaryDirectory() as root:
+            cwd, user = os.path.join(root, 'cwd'), os.path.join(root, 'user')
+            os.mkdir(cwd)
+            os.mkdir(user)
+            proc = run_tau_subprocess(args, os.environ.get('__TAUCMDR_DB_BACKEND__'), cwd, user)
+        self.assertCleanExit(proc)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout, '')
+        self.assertIn(message, ' '.join(proc.stderr.replace('[TAU]', ' ').split()))
+
     def assertCommandReturnValue(self, return_value, cmd, argv):
         retval, stdout, stderr = self.exec_command(cmd, argv)
         self.assertEqual(retval, return_value)

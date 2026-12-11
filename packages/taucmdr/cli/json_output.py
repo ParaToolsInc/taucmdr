@@ -34,7 +34,7 @@ instead redirected to stderr.
 import json
 import sys
 from contextlib import contextmanager
-from taucmdr import logger
+from taucmdr import error, logger
 
 FORMATS = ('text', 'json')
 
@@ -53,15 +53,29 @@ def add_format_flag(parser):
                         default='text')
 
 
+_ACTIVE_EMIT = None
+
+
 @contextmanager
 def json_output():
     """Redirect stdout and console logging to stderr and provide a function to emit a JSON document.
+
+    All exceptions other than :any:`SystemExit` raised in the context are reported on stderr, matching
+    how :any:`taucmdr.error.excepthook` would report it. Nested contexts share the outermost context's
+    redirection and handling.
 
     Yields:
         callable: ``emit(document, raw=False)`` writes `document` as JSON to the original stdout.
         With ``raw=True``, `document` is a string that already holds JSON and is written unchanged,
         ending with a newline.
+
+    Raises:
+        SystemExit: An exception was raised in the context.
     """
+    global _ACTIVE_EMIT  # pylint: disable=global-statement
+    if _ACTIVE_EMIT is not None:
+        yield _ACTIVE_EMIT
+        return
     # pylint: disable=protected-access
     saved_stdout = sys.stdout
     handler = logger._STDOUT_HANDLER
@@ -73,8 +87,16 @@ def json_output():
         saved_stdout.write(text if text.endswith('\n') else text + '\n')
         saved_stdout.flush()
 
+    _ACTIVE_EMIT = emit
     try:
         yield emit
+    except (SystemExit, GeneratorExit):
+        raise
+    except BaseException as err:  # pylint: disable=broad-exception-caught
+        # Report now, while console logging is still written to stderr. 
+        # Once the streams are restored, the top-level excepthook would write the report to stdout.
+        raise SystemExit(error.report_exception(type(err), err, err.__traceback__)) from err
     finally:
+        _ACTIVE_EMIT = None
         sys.stdout = saved_stdout
         handler.stream = saved_stream

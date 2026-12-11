@@ -100,6 +100,10 @@ class ListTest(tests.TestCase):
         stdout, _ = self.assertNotCommandReturnValue(0, list_cmd, ['proj2', '--format', 'json'])
         self.assertFalse(stdout)
 
+    def test_json_single_project_without_project_storage(self):
+        self.assertJsonFailsOutsideProject(['project', 'list', 'proj1', '--format', 'json'],
+                                           'Project directory not found')
+
     def test_json_single_project_warning_during_conversion(self):
         """Warnings logged while building the nested document are redirected to stderr."""
         self.reset_project_storage()

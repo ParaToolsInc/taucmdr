@@ -30,6 +30,7 @@ See http://en.wikipedia.org/wiki/Model-view-controller
 """
 
 import sys
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import termcolor
 from texttable import Texttable as OriginalTexttable
@@ -599,23 +600,25 @@ class ListCommand(AbstractCliView):
         fmt = getattr(args, 'format', 'text')
         return getattr(args, 'style', None) or ('long' if fmt == 'json' else self.default_style)
 
+    def _project_filter(self, args):
+        if not args.project:
+            return True
+        matching = Project.controller().one({'name': args.project})
+        if not matching:
+            LOGGER.debug("Project %s not found", args.project)
+            self.parser.error(f"There is no project named '{args.project}'.")
+        LOGGER.debug("Using project %s", matching.eid)
+        return [('project', matching.eid), ('projects', matching.eid)]
+
     def main(self, argv):
         args = self._parse_args(argv)
         keys = getattr(args, 'keys', None)
         fmt = getattr(args, 'format', 'text')
         style = self._list_style(args)
-        storage_levels = arguments.parse_storage_flag(args)
-
-        context = True
-        if args.project:
-            matching = Project.controller().one({'name': args.project})
-            if not matching:
-                LOGGER.debug("Project %s not found", args.project)
-                self.parser.error(f"There is no project named '{args.project}'.")
-            LOGGER.debug("Using project %s", matching.eid)
-            context = [('project', matching.eid), ('projects', matching.eid)]
-
-        return self._list_records([l.name for l in storage_levels], keys, style, context=context, fmt=fmt)
+        storage_levels = [l.name for l in arguments.parse_storage_flag(args)]
+        with json_output() if fmt == 'json' else nullcontext():
+            context = self._project_filter(args)
+            return self._list_records(storage_levels, keys, style, context=context, fmt=fmt)
 
     def _retrieve_records(self, ctrl, keys, context=True):
         """Retrieve modeled data from the controller.

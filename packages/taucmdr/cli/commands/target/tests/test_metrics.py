@@ -53,3 +53,7 @@ class MetricsTest(tests.TestCase):
         self.reset_project_storage()
         stdout, _ = self.assertCommandReturnValue(0, METRICS_COMMAND, ['targ1', '--systems', 'TAU'])
         self.assertIn('TAU Metrics on Target', stdout)
+
+    def test_json_without_project_storage(self):
+        self.assertJsonFailsOutsideProject(['target', 'metrics', 'targ1', '--format', 'json'],
+                                           'Project directory not found')
