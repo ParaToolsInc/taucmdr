@@ -199,7 +199,7 @@ class ApplicationController(Controller):
         changing = self.search(keys, context=context)
         for model in changing:
             expr_ctrl = Experiment.controller()
-            found = expr_ctrl.search({'application': model.eid})
+            found = expr_ctrl.search({'application': model.eid}, context=False)
             used_by = [expr['name'] for expr in found if expr.data_size() > 0]
             if used_by:
                 raise ImmutableRecordError("Application '%s' cannot be modified because "
@@ -216,7 +216,7 @@ class Application(Model):
         from taucmdr.error import ImmutableRecordError
         from taucmdr.model.experiment import Experiment
         expr_ctrl = Experiment.controller(self.storage)
-        found = expr_ctrl.search({'application': self.eid})
+        found = expr_ctrl.search({'application': self.eid}, context=False)
         using_app = [expr['name'] for expr in found if expr.data_size() > 0]
         if using_app:
             raise ImmutableRecordError("Application '%s' cannot be modified because "
