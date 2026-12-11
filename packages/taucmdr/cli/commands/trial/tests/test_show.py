@@ -32,9 +32,11 @@ Functions used for unit tests of show.py.
 import glob
 import os
 import shutil
+from unittest import mock
 from taucmdr import tests
 from taucmdr.cli.commands.trial import show, create
 from taucmdr.cf.compiler.host import CC
+from taucmdr.cf.software.tau_installation import TauInstallation
 
 class ShowTest(tests.TestCase):
 
@@ -81,3 +83,12 @@ class ShowTest(tests.TestCase):
         stdout, stderr = self.assertCommandReturnValue(None, show.COMMAND, argv)
         self.assertFalse(stderr)
         self.assertEqual(stdout.count('Current trial/metric directory: 0'), 1)
+
+    def test_trace_tool_is_passed(self):
+        self.reset_project_storage()
+        self.assertManagedBuild(0, CC, [], 'hello.c')
+        self.assertCommandReturnValue(0, create.COMMAND, ['./a.out'])
+        with mock.patch.object(TauInstallation, 'show_data_files', return_value=0) as show_data_files:
+            self.assertCommandReturnValue(0, show.COMMAND, ['0', '--trace-tool', 'vampir'])
+        show_data_files.assert_called_once()
+        self.assertEqual(show_data_files.call_args.args[2], ['vampir'])
