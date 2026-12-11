@@ -66,6 +66,11 @@ class JsonOutputTest(tests.TestCase):
         self.assertEqual(json.loads(out), {'a': [1, True, None]})
         self.assertEqual(err, '')
 
+    def test_emit_raw(self):
+        out, err = self._run(lambda emit: emit('{"a": 1}', raw=True))
+        self.assertEqual(out, '{"a": 1}\n')
+        self.assertEqual(err, '')
+
     def test_print_written_to_stderr(self):
         def body(emit):
             print('noise')
