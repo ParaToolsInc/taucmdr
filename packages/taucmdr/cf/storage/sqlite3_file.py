@@ -441,7 +441,7 @@ class SQLiteLocalFileStorage(LocalFileStorage):
 
     def disconnect_database(self, *args, **kwargs):
         """Close the database for reading and writing."""
-        if self._database:
+        if self._database is not None:
             self._database.close()
             self._database = None
             LOGGER.debug("Closed database connection to `%s` at '%s'", self.name, self.dbfile)
