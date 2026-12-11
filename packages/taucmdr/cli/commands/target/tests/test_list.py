@@ -84,7 +84,7 @@ class ListTest(tests.TestCase):
     def test_json_dashboard_without_mpi(self):
         """Unset compiler roles are represented as None in JSON and 'None' in text."""
         self.reset_project_storage()
-        PROJECT_STORAGE.unset([MPI_CC.keyword], {'name': 'targ1'}, table_name=Target.name)
+        Target.controller(PROJECT_STORAGE).unset([MPI_CC.keyword], {'name': 'targ1'})
         stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json', '-d'])
         self.assertIsNone(json.loads(stdout)['project'][0]['mpi_compilers'])
         stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json'])
