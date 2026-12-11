@@ -27,9 +27,11 @@
 """Unit tests for :py:mod:`taucmdr.cf.storage.local_file`."""
 
 import os
+import uuid
 import warnings
 import taucmdr
 from taucmdr import tests
+from taucmdr.cf.storage.local_file import LocalFileStorage
 
 
 class LocalFileTest(tests.TestCase):
@@ -57,3 +59,15 @@ class LocalFileTest(tests.TestCase):
                     with open(path, encoding='utf-8') as fin, warnings.catch_warnings():
                         warnings.simplefilter('error')
                         compile(fin.read(), path, 'exec')
+
+    def test_disconnect_empty_database(self):
+        """An empty database is closed on disconnect and is reopened on subsequent reconnection."""
+        name = uuid.uuid4().hex[-8:]
+        storage = LocalFileStorage(name, tests.get_test_workdir())
+        storage.connect_database()
+        self.assertEqual(len(storage), 0)
+        storage.disconnect_database()
+        os.remove(storage.dbfile)
+        storage['key'] = 'value'
+        storage.disconnect_database()
+        self.assertEqual(LocalFileStorage(name, tests.get_test_workdir())['key'], 'value')
