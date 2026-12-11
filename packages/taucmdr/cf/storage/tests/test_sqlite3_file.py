@@ -34,6 +34,7 @@ import uuid
 from unittest import SkipTest
 
 from taucmdr import tests
+from taucmdr.cf.storage import StorageError
 from taucmdr.cf.storage.sqlite3_file import SQLiteDatabase, SQLiteLocalFileStorage
 from taucmdr.tests import get_test_workdir
 
@@ -329,3 +330,59 @@ class SQLite3FileStorageTests(tests.TestCase):
         self.assertEqual(count, 2, "After unsuccessful transaction, table should still have two elements")
         result_3 = self.storage.get(keys=eid_3, table_name='application')
         self.assertIsNone(result_3, "After unsuccessful transaction, table should not contain element 3")
+
+
+class SQLite3DamagedFileTests(tests.TestCase):
+    """Tests for SQLite database files that SQLite can't read."""
+
+    def _damaged_storage(self, damage):
+        storage = SQLiteLocalFileStorage(uuid.uuid4().hex[-8:], get_test_workdir())
+        storage.insert({'name': 'x' * 200}, table_name='application')
+        for _ in range(50):
+            storage.insert({'name': 'y' * 200}, table_name='application')
+        storage.disconnect_database()
+        damage(storage.dbfile)
+        with open(storage.dbfile, 'rb') as fin:
+            content = fin.read()
+        return storage, content
+
+    @staticmethod
+    def _not_a_database(path):
+        with open(path, 'w', encoding='utf-8') as fout:
+            fout.write('garbage\n')
+
+    @staticmethod
+    def _malformed(path):
+        # Overwrite the second page, which holds the table's records, leaving a valid header.
+        with open(path, 'r+b') as fout:
+            fout.seek(4096)
+            fout.write(b'\xff' * 4096)
+
+    def _assert_damaged(self, storage, content):
+        with self.assertRaises(StorageError) as context:
+            storage.search(table_name='application')
+        self.assertIn('is damaged', context.exception.value)
+        with self.assertRaises(StorageError) as context:
+            storage.insert({'name': 'z'}, table_name='application')
+        self.assertIn('is damaged', context.exception.value)
+        storage.disconnect_database()
+        with open(storage.dbfile, 'rb') as fin:
+            self.assertEqual(fin.read(), content)
+
+    def test_not_a_database(self):
+        self._assert_damaged(*self._damaged_storage(self._not_a_database))
+
+    def test_malformed(self):
+        self._assert_damaged(*self._damaged_storage(self._malformed))
+
+    @tests.skipIf(os.geteuid() == 0, "File permissions don't stop root from writing")
+    def test_read_only_not_a_database(self):
+        storage, content = self._damaged_storage(self._not_a_database)
+        os.chmod(storage.dbfile, 0o444)
+        try:
+            with self.assertRaises(StorageError) as context:
+                storage.search(table_name='application')
+            self.assertIn('is damaged', context.exception.value)
+        finally:
+            storage.disconnect_database()
+            os.chmod(storage.dbfile, 0o644)
