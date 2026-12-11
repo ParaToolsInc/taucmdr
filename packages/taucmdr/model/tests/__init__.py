@@ -28,16 +28,17 @@
 
 import os
 from taucmdr.cf.storage.levels import PROJECT_STORAGE
+from taucmdr.model.experiment import Experiment
 from taucmdr.model.project import Project
 from taucmdr.model.trial import Trial
 
 
 def add_trial(expr, data_size=1):
-    """Create a trial record of an experiment without running anything.
+    """Create a trial record for an experiment without running anything.
 
     Args:
         expr (Experiment): Experiment the trial belongs to.
-        data_size (int): Size of the trial's data in bytes; an experiment whose trials have no data can be changed.
+        data_size (int): Size of the trial's data in bytes; experiments are mutable only if they have no trial data.
 
     Returns:
         Trial: The new trial.
@@ -48,7 +49,7 @@ def add_trial(expr, data_size=1):
 
 
 def experiment_in_unselected_project(testcase, data_size=1):
-    """Give the selected project's experiment a trial, then select a new project.
+    """Create a trial in the selected project's experiment, then select a new project.
 
     Args:
         testcase (TestCase): Test case whose project storage is reset.
@@ -63,3 +64,32 @@ def experiment_in_unselected_project(testcase, data_size=1):
     add_trial(expr, data_size)
     proj_ctrl.select(proj_ctrl.create({'name': 'proj2'}))
     return expr
+
+
+def same_named_experiment_in_new_project(testcase):
+    """Create a second project like the selected one, with an experiment of the same name.
+
+    Both experiments have a trial numbered 0.  The first project remains selected.
+
+    Args:
+        testcase (TestCase): Test case whose project storage is reset.
+
+    Returns:
+        tuple: The selected project's experiment and the new project's experiment.
+    """
+    testcase.reset_project_storage()
+    proj_ctrl = Project.controller()
+    proj1 = proj_ctrl.selected()
+    expr1 = proj1.experiment()
+    proj2 = proj_ctrl.create({'name': 'proj2', 'targets': [expr1['target']], 'applications': [expr1['application']],
+                              'measurements': [expr1['measurement']]})
+    # Experiment names only have to be unique within the selected project.
+    proj_ctrl.select(proj2)
+    expr2 = Experiment.controller(PROJECT_STORAGE).create({'name': expr1['name'], 'project': proj2.eid,
+                                                           'target': expr1['target'],
+                                                           'application': expr1['application'],
+                                                           'measurement': expr1['measurement']})
+    proj_ctrl.select(proj1)
+    add_trial(expr1)
+    add_trial(expr2)
+    return expr1, expr2

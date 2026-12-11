@@ -29,14 +29,26 @@
 Functions used for unit tests of trial.py.
 """
 
+import os
 import warnings
 from datetime import datetime, timedelta, timezone
 from taucmdr import tests
-from taucmdr.model.trial import TrialController
+from taucmdr.cf.storage.levels import PROJECT_STORAGE
+from taucmdr.model.tests import same_named_experiment_in_new_project
+from taucmdr.model.trial import Trial, TrialController
 
-@tests.not_implemented
 class TrialTest(tests.TestCase):
-    pass
+    """Tests for :any:`taucmdr.model.trial.Trial`."""
+
+    def test_delete_keeps_same_number_in_other_experiment(self):
+        expr1, expr2 = same_named_experiment_in_new_project(self)
+        ctrl = Trial.controller(PROJECT_STORAGE)
+        other = ctrl.one({'experiment': expr2.eid, 'number': 0})
+        other_prefix = other.prefix
+        ctrl.delete({'experiment': expr1.eid, 'number': 0})
+        self.assertIsNone(ctrl.one({'experiment': expr1.eid, 'number': 0}))
+        self.assertIsNotNone(ctrl.one(other.eid))
+        self.assertTrue(os.path.isdir(other_prefix))
 
 
 class TrialControllerTest(tests.TestCase):
