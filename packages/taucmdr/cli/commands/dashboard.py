@@ -30,6 +30,7 @@ from taucmdr import EXIT_SUCCESS
 from taucmdr.error import ProjectSelectionError
 from taucmdr.cli import arguments
 from taucmdr.cli.command import AbstractCommand
+from taucmdr.cli.json_output import add_format_flag
 from taucmdr.cli.commands.project.list import COMMAND as project_list_cmd
 from taucmdr.model.project import Project
 
@@ -45,30 +46,38 @@ class DashboardCommand(AbstractCommand):
         style_group.add_argument('-d', '--dashboard',
                                  help="show data in a fancy dasboard",
                                  const='dashboard', action='store_const', dest=style_dest,
-                                 default='dashboard')
+                                 default=arguments.SUPPRESS)
         style_group.add_argument('-l', '--long',
                                  help="show data in long format",
                                  const='long', action='store_const', dest=style_dest,
                                  default=arguments.SUPPRESS)
+        add_format_flag(parser)
         return parser
 
     def main(self, argv):
         args = self._parse_args(argv)
-        subargs = ['--' + args.style]
+        as_json = args.format == 'json'
+        style = getattr(args, 'style', None)
+        style_args = ['--' + style] if style else []
+        subargs = ['--' + (style or 'dashboard')]
         proj_ctrl = Project.controller()
-        print()
+        if not as_json:
+            print()
         try:
             proj = proj_ctrl.selected()
         except ProjectSelectionError as err:
             project_count = proj_ctrl.count()
             if project_count > 0:
-                project_list_cmd.main(subargs)
+                if not as_json:
+                    project_list_cmd.main(subargs)
                 err.value = "No project configuration selected. There are %d configurations available." % project_count
             else:
                 from taucmdr.cli.commands.project.create import COMMAND as project_create_cmd
                 err.value = "No project configurations exist."
                 err.hints = ['Use `%s` to create a new project configuration.' % project_create_cmd]
             raise err
+        if as_json:
+            return project_list_cmd.main([proj['name'], '--format', 'json'] + style_args)
         project_list_cmd.main(subargs + [proj['name']])
         print()
         return EXIT_SUCCESS
