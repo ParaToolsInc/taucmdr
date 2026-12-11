@@ -32,9 +32,10 @@ Functions used for unit tests of json_output.py.
 import json
 import sys
 from io import StringIO
-from taucmdr import logger, tests
+from taucmdr import EXIT_FAILURE, EXIT_WARNING, logger, tests
 from taucmdr.cli import arguments
 from taucmdr.cli.json_output import add_format_flag, json_output
+from taucmdr.error import ConfigurationError
 
 
 class JsonOutputTest(tests.TestCase):
@@ -87,7 +88,8 @@ class JsonOutputTest(tests.TestCase):
         self.assertEqual(json.loads(out), {})
         self.assertIn('careful', err)
 
-    def test_streams_restored_after_error(self):
+    def _run_failing(self, exc):
+        """Raise `exc` inside json_output and return (exit code, stdout, stderr, restored)."""
         stdout = StringIO()
         stderr = StringIO()
         orig_stdout = sys.stdout
@@ -97,16 +99,62 @@ class JsonOutputTest(tests.TestCase):
             sys.stdout = stdout
             sys.stderr = stderr
             logger._STDOUT_HANDLER.stream = stdout
-            with self.assertRaises(ValueError):
+            with self.assertRaises(SystemExit) as ctx:
                 with json_output():
-                    raise ValueError('boom')
-            self.assertIs(sys.stdout, stdout)
-            self.assertIs(logger._STDOUT_HANDLER.stream, stdout)
+                    raise exc
+            restored = sys.stdout is stdout and logger._STDOUT_HANDLER.stream is stdout
         finally:
             sys.stdout = orig_stdout
             sys.stderr = orig_stderr
             logger._STDOUT_HANDLER.stream = orig_stream
-        self.assertEqual(stdout.getvalue(), '')
+        return ctx.exception.code, stdout.getvalue(), stderr.getvalue(), restored
+
+    def test_streams_restored_after_error(self):
+        code, out, err, restored = self._run_failing(ValueError('boom'))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, '')
+        self.assertIn('boom', err)
+        self.assertTrue(restored)
+
+    def test_configuration_error_reported_on_stderr(self):
+        code, out, err, restored = self._run_failing(ConfigurationError('bad thing'))
+        self.assertEqual(code, EXIT_FAILURE)
+        self.assertEqual(out, '')
+        self.assertIn('bad thing', err)
+        self.assertTrue(restored)
+
+    def test_unexpected_error_reported_on_stderr(self):
+        code, out, err, restored = self._run_failing(RuntimeError('surprise'))
+        self.assertEqual(code, EXIT_FAILURE)
+        self.assertEqual(out, '')
+        self.assertIn('surprise', err)
+        self.assertIn('This is a bug in TAU Commander', err)
+        self.assertTrue(restored)
+
+    def test_keyboard_interrupt(self):
+        code, out, err, restored = self._run_failing(KeyboardInterrupt())
+        self.assertEqual(code, EXIT_WARNING)
+        self.assertEqual(out, '')
+        self.assertIn('Received keyboard interrupt', err)
+        self.assertTrue(restored)
+
+    def test_system_exit_passes_through(self):
+        code, out, err, restored = self._run_failing(SystemExit(2))
+        self.assertEqual(code, 2)
+        self.assertEqual(out, '')
+        self.assertEqual(err, '')
+        self.assertTrue(restored)
+
+    def test_nested_emit_writes_to_stdout(self):
+        def body(_):
+            with json_output() as inner_emit:
+                print('noise')
+                inner_emit({'inner': True})
+            print('more noise')
+        out, err = self._run(body)
+        self.assertEqual(json.loads(out), {'inner': True})
+        self.assertIn('noise', err)
+        self.assertIn('more noise', err)
 
     def test_format_flag(self):
         parser = arguments.get_parser(prog='x', usage='x')

@@ -31,8 +31,6 @@ Functions used for unit tests of dashboard.py.
 
 
 import json
-from contextlib import redirect_stdout
-from io import StringIO
 from unittest import mock
 from taucmdr import tests
 from taucmdr.cli.commands.dashboard import COMMAND as dashboard_cmd
@@ -82,20 +80,19 @@ class DashboardTest(tests.TestCase):
 
     def test_dashboard_json_no_project_selected(self):
         self.reset_project_storage()
-        stdout = StringIO()
         unselected = mock.patch.object(ProjectController, 'selected', side_effect=ProjectSelectionError('none'))
-        with unselected, redirect_stdout(stdout), self.assertRaises(ProjectSelectionError) as ctx:
-            dashboard_cmd.main(['--format', 'json'])
-        self.assertEqual(stdout.getvalue(), '')
-        self.assertEqual(ctx.exception.value,
-                         "No project configuration selected. There are 1 configurations available.")
+        with unselected:
+            stdout, stderr = self.assertNotCommandReturnValue(0, dashboard_cmd, ['--format', 'json'])
+        self.assertEqual(stdout, '')
+        self.assertIn("No project configuration selected. There are 1 configurations available.", stderr)
 
     def test_dashboard_json_no_projects(self):
         self.reset_project_storage()
         self.assertCommandReturnValue(0, project_delete_cmd, ['proj1'])
-        stdout = StringIO()
-        with redirect_stdout(stdout), self.assertRaises(ProjectSelectionError) as ctx:
-            dashboard_cmd.main(['--format', 'json'])
-        self.assertEqual(stdout.getvalue(), '')
-        self.assertEqual(ctx.exception.value, "No project configurations exist.")
-        self.assertIn('`%s`' % project_create_cmd, ctx.exception.hints[0])
+        stdout, stderr = self.assertNotCommandReturnValue(0, dashboard_cmd, ['--format', 'json'])
+        self.assertEqual(stdout, '')
+        self.assertIn("No project configurations exist.", stderr)
+        self.assertIn('`%s`' % project_create_cmd, stderr)
+
+    def test_dashboard_json_without_project_storage(self):
+        self.assertJsonFailsOutsideProject(['dashboard', '--format', 'json'], 'Project directory not found')

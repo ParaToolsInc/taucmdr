@@ -26,6 +26,7 @@
 #
 """``experiment list`` subcommand."""
 
+from contextlib import nullcontext
 from taucmdr import util, EXIT_SUCCESS
 from taucmdr.error import ExperimentSelectionError
 from taucmdr.cf.storage.levels import PROJECT_STORAGE
@@ -75,16 +76,18 @@ class ExperimentListCommand(ListCommand):
             int: Process return code: non-zero if a problem occurred, 0 otherwise
         """
         args = self._parse_args(argv)
+        with json_output() if args.format == 'json' else nullcontext() as emit:
+            return self._main(args, argv, emit)
 
+    def _main(self, args, argv, emit):
         proj = Project.selected()
 
         if args.current and args.format == 'json':
-            with json_output() as emit:
-                try:
-                    records = [proj.experiment()]
-                except ExperimentSelectionError:
-                    records = []
-                emit({PROJECT_STORAGE.name: self.records_data(records, self._list_style(args))})
+            try:
+                records = [proj.experiment()]
+            except ExperimentSelectionError:
+                records = []
+            emit({PROJECT_STORAGE.name: self.records_data(records, self._list_style(args))})
             retval = EXIT_SUCCESS
         elif args.current:
             try:

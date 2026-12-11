@@ -99,20 +99,24 @@ class TargetMetricsCommand(AbstractCommand):
             document[system] = dict(metrics or [])
         return document
 
-    def main(self, argv):
-        args = self._parse_args(argv)
+    def _target(self, args):
         storage = arguments.parse_storage_flag(args)[0]
         targ_name = args.target_name
         targ = Target.controller(storage).one({'name': targ_name})
         if not targ:
             self.parser.error(f"No {storage.name}-level target named '{targ_name}'.")
+        return targ
+
+    def main(self, argv):
+        args = self._parse_args(argv)
         if args.all:
             args.systems = self._measurement_systems
             args.modifiers = True
         if args.format == 'json':
             with json_output.json_output() as emit:
-                emit(self._metrics_document(targ, args))
+                emit(self._metrics_document(self._target(args), args))
             return EXIT_SUCCESS
+        targ = self._target(args)
         parts = []
         if 'CUPTI' in args.systems:
             parts.extend(self._format_cupti_metrics(targ))

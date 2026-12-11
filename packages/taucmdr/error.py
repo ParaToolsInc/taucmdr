@@ -190,6 +190,34 @@ class ExperimentSelectionError(ConfigurationError):
         super().__init__(value, *hints)
 
 
+def report_exception(etype, value, tb):
+    """Report an exception to the user and the debug log.
+
+    Args:
+        etype: Exception class.
+        value: Exception instance.
+        tb: Traceback object.
+
+    Returns:
+        int: Exit status for the process.
+    """
+    if etype == KeyboardInterrupt:
+        LOGGER.info('Received keyboard interrupt.  Exiting.')
+        return EXIT_WARNING
+    backtrace = ''.join(traceback.format_exception(etype, value, tb))
+    LOGGER.debug(backtrace)
+    try:
+        return value.handle(etype, value, tb)
+    except AttributeError:
+        message = Error.message_fmt % {'value': value,
+                                       'typename': etype.__name__,
+                                       'contact': HELP_CONTACT,
+                                       'logfile': logger.LOG_FILE,
+                                       'backtrace': backtrace}
+        LOGGER.critical(message)
+        return EXIT_FAILURE
+
+
 def excepthook(etype, value, tb):
     """Exception handler for any uncaught exception (except SystemExit).
 
@@ -200,22 +228,7 @@ def excepthook(etype, value, tb):
         value: Exception instance.
         tb: Traceback object.
     """
-    if etype == KeyboardInterrupt:
-        LOGGER.info('Received keyboard interrupt.  Exiting.')
-        sys.exit(EXIT_WARNING)
-    else:
-        backtrace = ''.join(traceback.format_exception(etype, value, tb))
-        LOGGER.debug(backtrace)
-        try:
-            sys.exit(value.handle(etype, value, tb))
-        except AttributeError:
-            message = Error.message_fmt % {'value': value,
-                                           'typename': etype.__name__,
-                                           'contact': HELP_CONTACT,
-                                           'logfile': logger.LOG_FILE,
-                                           'backtrace': backtrace}
-            LOGGER.critical(message)
-            sys.exit(EXIT_FAILURE)
+    sys.exit(report_exception(etype, value, tb))
 
 
 # Replace the exception handler, but only if we are not running Python interactively.
