@@ -60,6 +60,10 @@ class ListTest(tests.TestCase):
         _, stderr = self.assertNotCommandReturnValue(0, LIST_COMMAND, ['--project', 'nosuchproject'])
         self.assertIn("nosuchproject", stderr)
 
+    def test_json_without_project_storage(self):
+        self.assertJsonFailsOutsideProject(['target', 'list', '--format', 'json', '--project', 'proj1'],
+                                           'Project directory not found')
+
     def test_json_long_compilers(self):
         self.reset_project_storage()
         stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json'])

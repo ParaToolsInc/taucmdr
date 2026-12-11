@@ -71,3 +71,10 @@ class ListTest(tests.TestCase):
         PROJECT_STORAGE.unset(['experiment'], {'name': 'proj1'}, table_name=Project.name)
         stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--current', '--format', 'json'])
         self.assertEqual(json.loads(stdout), {'project': []})
+
+    def test_json_without_project_storage(self):
+        self.assertJsonFailsOutsideProject(['experiment', 'list', '--format', 'json'], 'Project directory not found')
+
+    def test_json_current_without_project_storage(self):
+        self.assertJsonFailsOutsideProject(['experiment', 'list', '--current', '--format', 'json'],
+                                           'Project directory not found')
