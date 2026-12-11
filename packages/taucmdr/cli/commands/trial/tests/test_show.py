@@ -167,6 +167,14 @@ class ShowTest(tests.TestCase):
             data = json.loads(show.profile_json({'tau': ['-profiles']}, []))
         self.assertEqual(len([key for key in data if key != 'Workflow metadata']), 1)
 
+    def test_json_negative_node_profile(self):
+        profile_dir = self._profile_dir()
+        profile = os.path.join(profile_dir, 'profile.-1.0.0')
+        os.rename(os.path.join(profile_dir, 'profile.0.0.0'), profile)
+        stdout, _ = self.assertCommandReturnValue(0, show.COMMAND, [profile, '--format', 'json'])
+        data = json.loads(stdout)
+        self.assertEqual([prof['Filename'] for prof in data[profile_dir]['Profiles']], ['profile.-1.0.0'])
+
     def test_json_skips_trace_postprocessing(self):
         self.reset_project_storage()
         self.assertManagedBuild(0, CC, [], 'hello.c')
