@@ -31,13 +31,11 @@ Functions used for unit tests of dashboard.py.
 
 
 import json
-from unittest import mock
 from taucmdr import tests
 from taucmdr.cli.commands.dashboard import COMMAND as dashboard_cmd
 from taucmdr.cli.commands.project.create import COMMAND as project_create_cmd
 from taucmdr.cli.commands.project.delete import COMMAND as project_delete_cmd
-from taucmdr.error import ProjectSelectionError
-from taucmdr.model.project import ProjectController
+from taucmdr.model.project import Project
 
 class DashboardTest(tests.TestCase):
     """Unit tests for `taucmdr dashboard`"""
@@ -80,9 +78,8 @@ class DashboardTest(tests.TestCase):
 
     def test_dashboard_json_no_project_selected(self):
         self.reset_project_storage()
-        unselected = mock.patch.object(ProjectController, 'selected', side_effect=ProjectSelectionError('none'))
-        with unselected:
-            stdout, stderr = self.assertNotCommandReturnValue(0, dashboard_cmd, ['--format', 'json'])
+        Project.controller().unselect()
+        stdout, stderr = self.assertNotCommandReturnValue(0, dashboard_cmd, ['--format', 'json'])
         self.assertEqual(stdout, '')
         self.assertIn("No project configuration selected. There are 1 configurations available.", stderr)
 
