@@ -384,7 +384,7 @@ class ListCommand(AbstractCliView):
         retval = [title]
         for record in records:
             rows = [['Attribute', 'Value', 'Command Flag', 'Description']]
-            populated = record.populate()
+            populated = record.populate(context=False)
             for key, val in sorted(populated.items()):
                 if key != self.model.key_attribute:
                     rows.append(self._format_long_item(key, val))
@@ -454,7 +454,8 @@ class ListCommand(AbstractCliView):
         Returns:
             list: dictionary of all populated attributes per record, keyed by attribute name.
         """
-        return [{key: self.json_value(key, val) for key, val in record.populate().items()} for record in records]
+        return [{key: self.json_value(key, val) for key, val in record.populate(context=False).items()}
+                for record in records]
 
     def dashboard_data(self, records):
         """Convert modeled records to dashboard-style JSON data.

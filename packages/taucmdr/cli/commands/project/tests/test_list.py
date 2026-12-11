@@ -35,6 +35,8 @@ from unittest import mock
 from taucmdr import logger, tests
 from taucmdr.cf.compiler.host import CC
 from taucmdr.cli.commands.measurement.edit import COMMAND as measurement_edit_cmd
+from taucmdr.cli.commands.project.create import COMMAND as project_create_cmd
+from taucmdr.cli.commands.project.select import COMMAND as project_select_cmd
 from taucmdr.cli.commands.project.list import COMMAND as list_cmd
 from taucmdr.cli.commands.target.list import COMMAND as target_list_cmd
 
@@ -52,6 +54,30 @@ class ListTest(tests.TestCase):
         stdout, stderr = self.assertNotCommandReturnValue(0, list_cmd, ['proj2'])
         self.assertIn("No project with name='proj2'", stderr)
         self.assertFalse(stdout)
+
+    def _select_other_project(self):
+        self.reset_project_storage()
+        self.assertCommandReturnValue(0, project_create_cmd, ['proj2'])
+        self.assertCommandReturnValue(0, project_select_cmd, ['proj2'])
+
+    def test_long_unselected_project(self):
+        self._select_other_project()
+        stdout, _ = self.assertCommandReturnValue(0, list_cmd, ['-l'])
+        self.assertIn('proj1', stdout)
+
+    def test_json_unselected_project(self):
+        self._select_other_project()
+        stdout, _ = self.assertCommandReturnValue(0, list_cmd, ['--format', 'json'])
+        project = next(proj for proj in json.loads(stdout)['project'] if proj['name'] == 'proj1')
+        self.assertTrue(project['experiments'])
+        self.assertIn(project['experiment'], project['experiments'])
+
+    def test_json_single_unselected_project_nested(self):
+        self._select_other_project()
+        stdout, _ = self.assertCommandReturnValue(0, list_cmd, ['proj1', '--format', 'json'])
+        project = json.loads(stdout)['project'][0]
+        self.assertTrue(project['experiments'])
+        self.assertIn(project['experiment'], [expr['name'] for expr in project['experiments']])
 
     def test_json_single_project_nested(self):
         self.reset_project_storage()
