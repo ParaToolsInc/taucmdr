@@ -39,7 +39,7 @@ import glob
 import fasteners
 from taucmdr import logger, util
 from taucmdr.error import ConfigurationError, IncompatibleRecordError
-from taucmdr.error import ProjectSelectionError, ExperimentSelectionError
+from taucmdr.error import ProjectSelectionError, ExperimentSelectionError, UnsupportedFeatureError
 from taucmdr.mvc.model import Model
 from taucmdr.mvc.controller import Controller
 from taucmdr.model.compiler import Compiler
@@ -763,7 +763,6 @@ class Target(Model):
         return self.get_installation('tau').tau_metrics()
 
     def cupti_metrics(self):
-        if not self.get('cuda'):
+        if not self.get('cuda_toolkit'):
             return []
-        # FIXME: not implemented
-        return None
+        raise UnsupportedFeatureError("TAU Commander cannot list CUPTI metrics yet.")

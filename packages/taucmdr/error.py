@@ -127,6 +127,20 @@ class ConfigurationError(Error):
         return self.value
 
 
+class UnsupportedFeatureError(Error):
+    """Indicates that the user requested something TAU Commander does not support yet.
+
+    Unlike :any:`InternalError`, this is not a bug, so no backtrace is shown.
+    """
+    message_fmt = ("%(value)s\n"
+                   "\n"
+                   "%(hints)s"
+                   "Please contact %(contact)s for assistance.")
+
+    def __str__(self):
+        return self.value
+
+
 class ModelError(InternalError):
     """Indicates an error in model data or the model itself."""
 

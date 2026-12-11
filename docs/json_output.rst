@@ -176,8 +176,9 @@ Target metrics
 
 ``tau target metrics --format json`` outputs a JSON object with one key per selected measurement system
 (``TAU``, ``PAPI_PRESET``, ``PAPI_NATIVE``, or ``CUPTI``).  The ``--systems`` option chooses which
-measurement systems to query (defaulting to ``TAU`` and ``PAPI_PRESET``), while ``--all`` selects all
-four systems and includes modifiers.  Each system maps metric names to their descriptions:
+measurement systems to query (defaulting to ``TAU`` and ``PAPI_PRESET``), while ``--all`` selects
+``TAU``, ``PAPI_PRESET`` and ``PAPI_NATIVE`` and includes modifiers. Each  metric names is mapped to
+a description:
 
 .. code-block:: console
 

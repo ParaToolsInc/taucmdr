@@ -39,6 +39,9 @@ class TargetMetricsCommand(AbstractCommand):
 
     _measurement_systems = ['TAU', 'PAPI_PRESET', 'PAPI_NATIVE', 'CUPTI']
 
+    # CUPTI metrics can't be listed on a CUDA target, and most targets on a host with CUDA have one.
+    _all_systems = ['TAU', 'PAPI_PRESET', 'PAPI_NATIVE']
+
     def _construct_parser(self):
         usage_head = "%s <target_name> [arguments]" % self.command
         parser = arguments.get_parser(prog=self.command,
@@ -51,7 +54,7 @@ class TargetMetricsCommand(AbstractCommand):
                             nargs="+",
                             choices=self._measurement_systems,
                             default=['TAU', 'PAPI_PRESET'])
-        parser.add_argument('--all', help="Show all metrics and their modifiers", default=False,
+        parser.add_argument('--all', help="Show metrics and their modifiers from all supported measurement systems", default=False,
                             const=True, action="store_const")
         parser.add_argument('--modifiers', help="Show metric modifiers", default=False,
                             const=True, action="store_const")
@@ -96,7 +99,7 @@ class TargetMetricsCommand(AbstractCommand):
                 metrics = targ.cupti_metrics()
             else:
                 metrics = targ.papi_metrics(system.split('_')[1], args.modifiers)
-            document[system] = dict(metrics or [])
+            document[system] = dict(metrics)
         return document
 
     def _target(self, args):
@@ -110,7 +113,7 @@ class TargetMetricsCommand(AbstractCommand):
     def main(self, argv):
         args = self._parse_args(argv)
         if args.all:
-            args.systems = self._measurement_systems
+            args.systems = self._all_systems
             args.modifiers = True
         if args.format == 'json':
             with json_output.json_output() as emit:
