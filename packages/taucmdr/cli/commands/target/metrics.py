@@ -29,7 +29,7 @@
 
 from taucmdr import EXIT_SUCCESS
 from taucmdr import logger, util
-from taucmdr.cli import arguments
+from taucmdr.cli import arguments, json_output
 from taucmdr.cli.cli_view import Texttable
 from taucmdr.cli.command import AbstractCommand
 from taucmdr.model.target import Target
@@ -55,6 +55,7 @@ class TargetMetricsCommand(AbstractCommand):
                             const=True, action="store_const")
         parser.add_argument('--modifiers', help="Show metric modifiers", default=False,
                             const=True, action="store_const")
+        json_output.add_format_flag(parser)
 
         return parser
 
@@ -84,6 +85,20 @@ class TargetMetricsCommand(AbstractCommand):
         rows.extend(list(metric) for metric in sorted(targ.papi_metrics(event_type, include_modifiers)))
         return self._draw_table(targ, 'PAPI ' + event_type.capitalize(), rows)
 
+    def _metrics_document(self, targ, args):
+        document = {}
+        for system in self._measurement_systems:
+            if system not in args.systems:
+                continue
+            if system == 'TAU':
+                metrics = targ.tau_metrics()
+            elif system == 'CUPTI':
+                metrics = targ.cupti_metrics()
+            else:
+                metrics = targ.papi_metrics(system.split('_')[1], args.modifiers)
+            document[system] = dict(metrics or [])
+        return document
+
     def main(self, argv):
         args = self._parse_args(argv)
         storage = arguments.parse_storage_flag(args)[0]
@@ -94,6 +109,10 @@ class TargetMetricsCommand(AbstractCommand):
         if args.all:
             args.systems = self._measurement_systems
             args.modifiers = True
+        if args.format == 'json':
+            with json_output.json_output() as emit:
+                emit(self._metrics_document(targ, args))
+            return EXIT_SUCCESS
         parts = []
         if 'CUPTI' in args.systems:
             parts.extend(self._format_cupti_metrics(targ))
