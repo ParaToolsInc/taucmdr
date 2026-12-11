@@ -28,4 +28,5 @@
 
 * ``tinydb``: TinyDB 2.2.1 with local fixes for TAU Commander; used by the TinyDB storage backend
   (:any:`taucmdr.cf.storage.local_file`).
+* ``tau_prof2json``: TAU's converter from TAU text profiles to JSON; used by ``tau trial show --format json``.
 """
