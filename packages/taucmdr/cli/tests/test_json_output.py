@@ -1,0 +1,118 @@
+#
+# Copyright (c) 2026, ParaTools, Inc.
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+# (1) Redistributions of source code must retain the above copyright notice,
+#     this list of conditions and the following disclaimer.
+# (2) Redistributions in binary form must reproduce the above copyright notice,
+#     this list of conditions and the following disclaimer in the documentation
+#     and/or other materials provided with the distribution.
+# (3) Neither the name of ParaTools, Inc. nor the names of its contributors may
+#     be used to endorse or promote products derived from this software without
+#     specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+# OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+#
+"""Test functions.
+
+Functions used for unit tests of json_output.py.
+"""
+
+import json
+import sys
+from io import StringIO
+from taucmdr import logger, tests
+from taucmdr.cli import arguments
+from taucmdr.cli.json_output import add_format_flag, json_output
+
+
+class JsonOutputTest(tests.TestCase):
+    """Tests for the JSON output context and the --format option."""
+
+    # pylint: disable=protected-access
+
+    def _run(self, body):
+        """Run `body(emit)` inside json_output with swapped streams and return (stdout, stderr)."""
+        stdout = StringIO()
+        stderr = StringIO()
+        orig_stdout = sys.stdout
+        orig_stderr = sys.stderr
+        orig_stream = logger._STDOUT_HANDLER.stream
+        try:
+            sys.stdout = stdout
+            sys.stderr = stderr
+            logger._STDOUT_HANDLER.stream = stdout
+            with json_output() as emit:
+                body(emit)
+        finally:
+            sys.stdout = orig_stdout
+            sys.stderr = orig_stderr
+            logger._STDOUT_HANDLER.stream = orig_stream
+        return stdout.getvalue(), stderr.getvalue()
+
+    def test_emit_writes_document(self):
+        out, err = self._run(lambda emit: emit({'a': [1, True, None]}))
+        self.assertEqual(json.loads(out), {'a': [1, True, None]})
+        self.assertEqual(err, '')
+
+    def test_print_written_to_stderr(self):
+        def body(emit):
+            print('noise')
+            emit([])
+        out, err = self._run(body)
+        self.assertEqual(json.loads(out), [])
+        self.assertIn('noise', err)
+
+    def test_logging_written_to_stderr(self):
+        def body(emit):
+            logger.get_logger('x').warning('careful')
+            emit({})
+        out, err = self._run(body)
+        self.assertEqual(json.loads(out), {})
+        self.assertIn('careful', err)
+
+    def test_streams_restored_after_error(self):
+        stdout = StringIO()
+        stderr = StringIO()
+        orig_stdout = sys.stdout
+        orig_stderr = sys.stderr
+        orig_stream = logger._STDOUT_HANDLER.stream
+        try:
+            sys.stdout = stdout
+            sys.stderr = stderr
+            logger._STDOUT_HANDLER.stream = stdout
+            with self.assertRaises(ValueError):
+                with json_output():
+                    raise ValueError('boom')
+            self.assertIs(sys.stdout, stdout)
+            self.assertIs(logger._STDOUT_HANDLER.stream, stdout)
+        finally:
+            sys.stdout = orig_stdout
+            sys.stderr = orig_stderr
+            logger._STDOUT_HANDLER.stream = orig_stream
+        self.assertEqual(stdout.getvalue(), '')
+
+    def test_format_flag(self):
+        parser = arguments.get_parser(prog='x', usage='x')
+        add_format_flag(parser)
+        self.assertEqual(parser.parse_args([]).format, 'text')
+        self.assertEqual(parser.parse_args(['--format', 'json']).format, 'json')
+        with self.assertRaises(SystemExit):
+            with StringIO() as err:
+                orig = sys.stderr
+                sys.stderr = err
+                try:
+                    parser.parse_args(['--format', 'yaml'])
+                finally:
+                    sys.stderr = orig
