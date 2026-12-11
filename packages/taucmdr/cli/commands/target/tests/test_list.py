@@ -30,8 +30,10 @@ Functions used for unit tests of list.py.
 """
 
 
+import glob
 import json
 import os
+import tempfile
 from taucmdr import tests
 from taucmdr.cf.compiler.host import CC
 from taucmdr.cf.compiler.mpi import MPI_CC
@@ -63,6 +65,30 @@ class ListTest(tests.TestCase):
     def test_json_without_project_storage(self):
         self.assertJsonFailsOutsideProject(['target', 'list', '--format', 'json', '--project', 'proj1'],
                                            'Project directory not found')
+
+    def test_json_outside_project(self):
+        """Without a project, there are no project-level targets."""
+        with tempfile.TemporaryDirectory() as root:
+            proc = tests.run_tau_subprocess(['target', 'list', '--format', 'json'],
+                                            os.environ.get('__TAUCMDR_DB_BACKEND__'), root, root)
+        self.assertSucceeded(proc)
+        self.assertEqual(json.loads(proc.stdout), {'project': []})
+
+    @tests.skipIf(os.geteuid() == 0, "File permissions don't stop root from reading")
+    def test_json_unreadable_database(self):
+        self.reset_project_storage()
+        dbfile, = glob.glob(os.path.join('.tau', 'project.*'))
+        os.chmod(dbfile, 0)
+        try:
+            with tempfile.TemporaryDirectory() as user:
+                proc = tests.run_tau_subprocess(['target', 'list', '--format', 'json'],
+                                                os.environ.get('__TAUCMDR_DB_BACKEND__'), os.getcwd(), user)
+        finally:
+            os.chmod(dbfile, 0o644)
+        self.assertCleanExit(proc)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout, '')
+        self.assertIn('Failed to access project database', ' '.join(proc.stderr.replace('[TAU]', ' ').split()))
 
     def test_json_long_compilers(self):
         self.reset_project_storage()
