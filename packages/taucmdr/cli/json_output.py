@@ -58,7 +58,9 @@ def json_output():
     """Redirect stdout and console logging to stderr and provide a function to emit a JSON document.
 
     Yields:
-        callable: ``emit(document)`` writes `document` as JSON to the original stdout. Call it at most once.
+        callable: ``emit(document, raw=False)`` writes `document` as JSON to the original stdout.
+        With ``raw=True``, `document` is a string that already holds JSON and is written unchanged,
+        ending with a newline.
     """
     # pylint: disable=protected-access
     saved_stdout = sys.stdout
@@ -66,8 +68,9 @@ def json_output():
     saved_stream = handler.stream
     sys.stdout = handler.stream = sys.stderr
 
-    def emit(document):
-        saved_stdout.write(json.dumps(document, indent=2, allow_nan=False) + '\n')
+    def emit(document, raw=False):
+        text = document if raw else json.dumps(document, indent=2, allow_nan=False)
+        saved_stdout.write(text if text.endswith('\n') else text + '\n')
         saved_stdout.flush()
 
     try:
