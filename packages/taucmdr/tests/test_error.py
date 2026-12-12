@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2016, ParaTools, Inc.
+# Copyright (c) 2016-2026, ParaTools, Inc.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -29,8 +29,22 @@
 Functions used for unit tests of error.py.
 """
 
-from taucmdr import tests
+from taucmdr import HELP_CONTACT, tests
+from taucmdr.error import UnsupportedFeatureError
 
-@tests.not_implemented
+
 class ErrorTest(tests.TestCase):
-    pass
+    """Unit tests for :py:mod:`taucmdr.error`."""
+
+    def test_unsupported_feature(self):
+        """An unsupported feature is reported without a backtrace or a request for a bug report."""
+        err = UnsupportedFeatureError("Frobnicating is not supported.", "Try something else.")
+        self.assertEqual(str(err), "Frobnicating is not supported.")
+        self.assertEqual(err.message, "Frobnicating is not supported.\n"
+                                      "\n"
+                                      "Hint: Try something else.\n"
+                                      "Please contact %s for assistance." % HELP_CONTACT)
+        self.assertEqual(UnsupportedFeatureError("Frobnicating is not supported.").message,
+                         "Frobnicating is not supported.\n"
+                         "\n"
+                         "Please contact %s for assistance." % HELP_CONTACT)

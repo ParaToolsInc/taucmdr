@@ -51,6 +51,13 @@ def valid(context, record):
 
     return True in [_has(req, record) for req in context]
 
+def _refers_to(record, attr, eid):
+    """Return True if `record` exists and its `attr` is, or is a list holding, `eid`."""
+    if not record:
+        return False
+    value = record.get(attr)
+    return eid in value if isinstance(value, list) else value == eid
+
 def contextualize(function):
     """Decorator that filters a controller method's returned records by context requirements.
 
@@ -334,8 +341,10 @@ class Controller:
                         self._associate(model, foreign_cls, added, via)
                     if deled:
                         self._disassociate(model, foreign_cls, deled, via)
-            updated_records = self.search(keys)
-            for model in updated_records:
+            # Look records up by ID, because `data` may change the fields that `keys` matched, such as a name.
+            for old_model in old_records:
+                # pylint: disable=unexpected-keyword-arg
+                model = self.one(old_model.eid, context=False)
                 model.check_compatibility(model)
                 model.on_update(changes[model.eid])
 
@@ -422,8 +431,7 @@ class Controller:
                 removed_data.append(dict(model))
 
             for record in changing:
-                key = {self.model.key_attribute: record.get(self.model.key_attribute)}
-                database.remove(key, table_name=self.model.name)
+                database.remove(record.eid, table_name=self.model.name)
 
             for model in changing:
                 model.on_delete()
@@ -521,11 +529,19 @@ class Controller:
         _heavy_debug("Removing %s from '%s' in %s(eids=%s)", record.eid, via, foreign_model.name, affected)
         if not isinstance(affected, list):
             affected = [affected]
+        # A stale ID in `record` may now belong to an unrelated record, since storage reuses IDs.
+        with self.storage as database:
+            affected = [key for key in affected
+                        if _refers_to(database.get(key, table_name=foreign_model.name), via, record.eid)]
+        if not affected:
+            return
         foreign_props = foreign_model.attributes[via]
+        # Records that depend on `record` must be deleted even when the foreign controller's
+        # context, such as the selected project, would hide them.
         if 'model' in foreign_props:
             if 'required' in foreign_props:
                 _heavy_debug("Empty required attr '%s': deleting %s(keys=%s)", via, foreign_model.name, affected)
-                foreign_model.controller(self.storage).delete(affected)
+                foreign_model.controller(self.storage).delete(affected, context=False)
             else:
                 with self.storage as database:
                     database.unset([via], affected, table_name=foreign_model.name)
@@ -536,6 +552,6 @@ class Controller:
                     updated = list(set(foreign_record[via]) - {record.eid})
                     if 'required' in foreign_props and not updated:
                         _heavy_debug("Empty required attr '%s': deleting %s(key=%s)", via, foreign_model.name, key)
-                        foreign_model.controller(database).delete(key)
+                        foreign_model.controller(database).delete(key, context=False)
                     else:
                         database.update({via: updated}, key, table_name=foreign_model.name)

@@ -49,6 +49,7 @@ Table of Contents
 
    install
    cli/index
+   json_output
    design
    style
    documentation

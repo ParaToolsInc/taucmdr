@@ -42,6 +42,7 @@ where :any:`USER_PREFIX` is not accessible from cluster compute nodes.
 """
 
 
+import atexit
 import contextlib
 from taucmdr import SYSTEM_PREFIX, USER_PREFIX
 from taucmdr.error import ConfigurationError
@@ -62,6 +63,13 @@ ORDERED_LEVELS = tuple(level for level in (PROJECT_STORAGE, USER_STORAGE, SYSTEM
 
 STORAGE_LEVELS = {level.name: level for level in ORDERED_LEVELS}
 """All storage levels indexed by their names."""
+
+
+@atexit.register
+def _disconnect_levels():
+    # Ensure all databases are disconnected before exiting
+    for level in ORDERED_LEVELS:
+        level.disconnect_database()
 
 
 def require_system_storage():

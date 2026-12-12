@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2015, ParaTools, Inc.
+# Copyright (c) 2015-2026, ParaTools, Inc.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -34,17 +34,37 @@ from taucmdr.model.target import Target
 from taucmdr.model.compiler import Compiler
 
 
+def _family(role_keyword, fallback):
+    def function(data):
+        return data.get(role_keyword, {'family': fallback})['family']
+    return function
+
+
+def _raw_family(role_keyword):
+    def raw(data):
+        compiler = data.get(role_keyword)
+        return compiler['family'] if compiler else None
+    return raw
+
+
 DASHBOARD_COLUMNS = [{'header': 'Name', 'value': 'name', 'align': 'r'},
                      {'header': 'Host OS', 'value': 'host_os'},
                      {'header': 'Host Arch', 'value': 'host_arch'},
-                     {'header': 'Host Compilers', 'function':
-                      lambda data: data[CC.keyword]['family']},
-                     {'header': 'MPI Compilers', 'function':
-                      lambda data: data.get(MPI_CC.keyword, {'family': 'None'})['family']},
-                     {'header': 'SHMEM Compilers', 'function':
-                      lambda data: data.get(SHMEM_CC.keyword, {'family': 'None'})['family']}]
+                     {'header': 'Host Compilers', 'key': 'host_compilers',
+                      'function': lambda data: data[CC.keyword]['family']},
+                     {'header': 'MPI Compilers', 'key': 'mpi_compilers',
+                      'function': _family(MPI_CC.keyword, 'None'), 'raw': _raw_family(MPI_CC.keyword)},
+                     {'header': 'SHMEM Compilers', 'key': 'shmem_compilers',
+                      'function': _family(SHMEM_CC.keyword, 'None'), 'raw': _raw_family(SHMEM_CC.keyword)}]
 
 class TargetListCommand(ListCommand):
+
+    def json_value(self, key, val):
+        if self.model.attributes[key].get('model') is Compiler:
+            if val is None:
+                return None
+            return {'path': val['path'], 'family': val['family'], 'role': val['role']}
+        return super().json_value(key, val)
 
     def _format_long_item(self, key, val):
         fmt_key, fmt_val, flags, description = super()._format_long_item(key, val)

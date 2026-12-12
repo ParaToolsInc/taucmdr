@@ -29,12 +29,21 @@
 Functions used for unit tests of show.py.
 """
 
+import contextlib
 import glob
+import json
 import os
 import shutil
+import tempfile
+from unittest import mock
 from taucmdr import tests
 from taucmdr.cli.commands.trial import show, create
 from taucmdr.cf.compiler.host import CC
+from taucmdr.cf.software.tau_installation import TauInstallation
+from taucmdr.error import ConfigurationError
+from taucmdr.model.measurement import Measurement
+from taucmdr.model.project import Project
+from taucmdr.model.trial import Trial
 
 class ShowTest(tests.TestCase):
 
@@ -59,6 +68,18 @@ class ShowTest(tests.TestCase):
         self.assertIn('Current trial/metric directory: 2', stdout)
         self.assertNotIn('Current trial/metric directory: 1', stdout)
 
+    def test_missing_trial_number(self):
+        self.reset_project_storage()
+        self.assertManagedBuild(0, CC, [], 'hello.c')
+        self.assertCommandReturnValue(0, create.COMMAND, ['./a.out'])
+        expected = "Experiment 'targ1-app1-sample' has no trial with number(s): 99, 100."
+        with self.assertRaises(ConfigurationError) as context:
+            self.exec_command(show.COMMAND, ['99', '100', '--profile-tool', 'pprof'])
+        self.assertEqual(str(context.exception), expected)
+        stdout, stderr = self.assertNotCommandReturnValue(0, show.COMMAND, ['99', '100', '--format', 'json'])
+        self.assertEqual(stdout, '')
+        self.assertIn(expected, stderr)
+
     def test_profile_file(self):
         """A TAU profile file is shown with the other profiles in its directory."""
         self.reset_project_storage()
@@ -81,3 +102,121 @@ class ShowTest(tests.TestCase):
         stdout, stderr = self.assertCommandReturnValue(None, show.COMMAND, argv)
         self.assertFalse(stderr)
         self.assertEqual(stdout.count('Current trial/metric directory: 0'), 1)
+
+    def test_trace_tool_is_passed(self):
+        self.reset_project_storage()
+        self.assertManagedBuild(0, CC, [], 'hello.c')
+        self.assertCommandReturnValue(0, create.COMMAND, ['./a.out'])
+        with mock.patch.object(TauInstallation, 'show_data_files', return_value=0) as show_data_files:
+            self.assertCommandReturnValue(0, show.COMMAND, ['0', '--trace-tool', 'vampir'])
+        show_data_files.assert_called_once()
+        self.assertEqual(show_data_files.call_args.args[2], ['vampir'])
+
+    def _json_trial(self, *flags):
+        self.reset_project_storage()
+        self.assertManagedBuild(0, CC, [], 'hello.c')
+        self.assertCommandReturnValue(0, create.COMMAND, ['./a.out'])
+        stdout, _ = self.assertCommandReturnValue(0, show.COMMAND, ['0', '--format', 'json', *flags])
+        return json.loads(stdout)
+
+    def test_json_profile(self):
+        data = self._json_trial()
+        self.assertIsInstance(data, dict)
+        apps = [key for key in data if key != 'Workflow metadata']
+        self.assertEqual(len(apps), 1)
+        self.assertTrue(data[apps[0]]['Timers'])
+        self.assertEqual(data['Workflow metadata']['profile-json-version'], '1.0')
+
+    def test_json_summary_passthrough(self):
+        data = self._json_trial('--summary')
+        app, = (key for key in data if key != 'Workflow metadata')
+        self.assertIn('Summary', data[app])
+
+    def test_json_compact_passthrough(self):
+        data = self._json_trial('--compact')
+        self.assertEqual(data['Workflow metadata']['profile-json-version'], '1.0-compact')
+
+    def test_json_rejects_non_tau_profile(self):
+        with self.assertRaises(ConfigurationError) as context:
+            show.profile_json({'sqlite': ['/x/tauprofile.db']}, [])
+        self.assertIn('sqlite', str(context.exception))
+
+    def _profile_dir(self, name='profiles'):
+        profile_dir = os.path.join(tempfile.mkdtemp(dir=tests.get_test_workdir()), name)
+        os.mkdir(profile_dir)
+        with open(os.path.join(profile_dir, 'profile.0.0.0'), 'w', encoding='utf-8') as fout:
+            fout.write('1 templated_functions_MULTI_TIME\n'
+                       '# Name Calls Subrs Excl Incl ProfileCalls #\n'
+                       '".TAU application" 1 0 10 10 0 GROUP="TAU_DEFAULT"\n'
+                       '0 aggregates\n')
+        return profile_dir
+
+    def test_json_ignores_traces(self):
+        data = json.loads(show.profile_json({'tau': [self._profile_dir()], 'otf2': ['/x/traces.otf2']}, []))
+        self.assertEqual(len([key for key in data if key != 'Workflow metadata']), 1)
+
+    def test_json_only_traces(self):
+        with self.assertRaises(ConfigurationError) as context:
+            show.profile_json({'otf2': ['/x/traces.otf2']}, [])
+        self.assertIn('No TAU profiles exist to convert', str(context.exception))
+
+    def test_json_dash_directory(self):
+        """A profile directory whose name starts with a dash isn't read as an option."""
+        profile_dir = self._profile_dir('-profiles')
+        with contextlib.chdir(os.path.dirname(profile_dir)):
+            data = json.loads(show.profile_json({'tau': ['-profiles']}, []))
+        self.assertEqual(len([key for key in data if key != 'Workflow metadata']), 1)
+
+    def test_json_negative_node_profile(self):
+        profile_dir = self._profile_dir()
+        profile = os.path.join(profile_dir, 'profile.-1.0.0')
+        os.rename(os.path.join(profile_dir, 'profile.0.0.0'), profile)
+        stdout, _ = self.assertCommandReturnValue(0, show.COMMAND, [profile, '--format', 'json'])
+        data = json.loads(stdout)
+        self.assertEqual([prof['Filename'] for prof in data[profile_dir]['Profiles']], ['profile.-1.0.0'])
+
+    def test_json_skips_trace_postprocessing(self):
+        self.reset_project_storage()
+        self.assertManagedBuild(0, CC, [], 'hello.c')
+        self.assertCommandReturnValue(0, create.COMMAND, ['./a.out'])
+        original_get = Measurement.get
+
+        def get_slog2(meas, key, default=None):
+            return 'slog2' if key == 'trace' else original_get(meas, key, default)
+
+        with mock.patch.object(Measurement, 'get', get_slog2), \
+                mock.patch.object(Trial, '_postprocess_slog2') as postprocess, \
+                mock.patch.object(TauInstallation, 'get_minimal') as get_minimal:
+            stdout, _ = self.assertCommandReturnValue(0, show.COMMAND, ['0', '--format', 'json'])
+            postprocess.assert_not_called()
+            get_minimal.assert_not_called()
+            self.assertIn('slog2', Project.selected().experiment().trials()[0].get_data_files())
+            postprocess.assert_called_once()
+        self.assertIn('Timers', stdout)
+
+    def test_json_malformed_profile(self):
+        profile_dir = tempfile.mkdtemp(dir=tests.get_test_workdir())
+        with open(os.path.join(profile_dir, 'profile.0.0.0'), 'w', encoding='utf-8') as fout:
+            fout.write('garbage\n')
+        retval, stdout, stderr = self.exec_command(show.COMMAND, [profile_dir, '--format', 'json'])
+        self.assertNotEqual(retval, 0)
+        self.assertEqual(stdout, '')
+        self.assertIn('incomplete TAU profile header', stderr)
+        user = tempfile.mkdtemp(dir=tests.get_test_workdir())
+        backend = os.environ.get('__TAUCMDR_DB_BACKEND__')
+        proc = tests.run_tau_subprocess(['trial', 'show', profile_dir, '--format', 'json'],
+                                        backend, profile_dir, user)
+        self.assertCleanExit(proc)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout, '')
+        # The logger wraps long lines and prefixes each with [TAU].
+        message = ' '.join(proc.stderr.replace('[TAU]', ' ').split())
+        self.assertIn('incomplete TAU profile header', message)
+
+    def test_json_rejects_profile_tools(self):
+        argv = ['0', '--format', 'json', '--profile-tools', 'pprof']
+        stdout, _ = self.assertNotCommandReturnValue(0, show.COMMAND, argv)
+        self.assertEqual(stdout, '')
+
+    def test_summary_requires_json(self):
+        self.assertNotCommandReturnValue(0, show.COMMAND, ['0', '--summary'])

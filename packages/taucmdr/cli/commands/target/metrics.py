@@ -29,7 +29,7 @@
 
 from taucmdr import EXIT_SUCCESS
 from taucmdr import logger, util
-from taucmdr.cli import arguments
+from taucmdr.cli import arguments, json_output
 from taucmdr.cli.cli_view import Texttable
 from taucmdr.cli.command import AbstractCommand
 from taucmdr.model.target import Target
@@ -38,6 +38,9 @@ class TargetMetricsCommand(AbstractCommand):
     """`target metrics` subcommand."""
 
     _measurement_systems = ['TAU', 'PAPI_PRESET', 'PAPI_NATIVE', 'CUPTI']
+
+    # CUPTI metrics can't be listed on a CUDA target, and most targets on a host with CUDA have one.
+    _all_systems = ['TAU', 'PAPI_PRESET', 'PAPI_NATIVE']
 
     def _construct_parser(self):
         usage_head = "%s <target_name> [arguments]" % self.command
@@ -51,10 +54,11 @@ class TargetMetricsCommand(AbstractCommand):
                             nargs="+",
                             choices=self._measurement_systems,
                             default=['TAU', 'PAPI_PRESET'])
-        parser.add_argument('--all', help="Show all metrics and their modifiers", default=False,
+        parser.add_argument('--all', help="Show metrics and their modifiers from all supported measurement systems", default=False,
                             const=True, action="store_const")
         parser.add_argument('--modifiers', help="Show metric modifiers", default=False,
                             const=True, action="store_const")
+        json_output.add_format_flag(parser)
 
         return parser
 
@@ -84,16 +88,38 @@ class TargetMetricsCommand(AbstractCommand):
         rows.extend(list(metric) for metric in sorted(targ.papi_metrics(event_type, include_modifiers)))
         return self._draw_table(targ, 'PAPI ' + event_type.capitalize(), rows)
 
-    def main(self, argv):
-        args = self._parse_args(argv)
+    def _metrics_document(self, targ, args):
+        document = {}
+        for system in self._measurement_systems:
+            if system not in args.systems:
+                continue
+            if system == 'TAU':
+                metrics = targ.tau_metrics()
+            elif system == 'CUPTI':
+                metrics = targ.cupti_metrics()
+            else:
+                metrics = targ.papi_metrics(system.split('_')[1], args.modifiers)
+            document[system] = dict(metrics)
+        return document
+
+    def _target(self, args):
         storage = arguments.parse_storage_flag(args)[0]
         targ_name = args.target_name
         targ = Target.controller(storage).one({'name': targ_name})
         if not targ:
             self.parser.error(f"No {storage.name}-level target named '{targ_name}'.")
+        return targ
+
+    def main(self, argv):
+        args = self._parse_args(argv)
         if args.all:
-            args.systems = self._measurement_systems
+            args.systems = self._all_systems
             args.modifiers = True
+        if args.format == 'json':
+            with json_output.json_output() as emit:
+                emit(self._metrics_document(self._target(args), args))
+            return EXIT_SUCCESS
+        targ = self._target(args)
         parts = []
         if 'CUPTI' in args.systems:
             parts.extend(self._format_cupti_metrics(targ))

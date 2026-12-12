@@ -368,7 +368,8 @@ class Trial(Model):
 
     @property
     def prefix(self):
-        experiment = self.populate('experiment')
+        # The experiment may belong to a project that isn't selected, such as one being deleted.
+        experiment = self.populate('experiment', context=False)
         return os.path.join(experiment.prefix, str(self['number']))
 
     def on_create(self):
@@ -420,13 +421,17 @@ class Trial(Model):
                 count += 1
                 progress_bar.update(count)
 
-    def get_data_files(self):
+    def get_data_files(self, postprocess=True):
         """Return paths to the trial's data files or directories mapped by data type.
 
         Post-process trial data if necessary and return a dictionary mapping the types of data produced
         by this trial to paths to related data files or directories.  The paths should be suitable for
         passing on a command line to one of the known data analysis tools. For example, a trial producing
         SLOG2 traces and TAU profiles would return ``{"slog2": "/path/to/tau.slog2", "tau": "/path/to/directory/"}``.
+
+        Args:
+            postprocess (bool): If False, don't post-process trace data, which may build TAU and replaces
+                the trial's TAU trace files with an SLOG2 trace.  The trace paths returned may then not exist.
 
         Returns:
             dict: Keys are strings indicating the data type; values are filesystem paths.
@@ -437,7 +442,7 @@ class Trial(Model):
         meas = self.populate('experiment').populate('measurement')
         profile_fmt = meas.get('profile', 'none')
         trace_fmt = meas.get('trace', 'none')
-        if trace_fmt == 'slog2':
+        if trace_fmt == 'slog2' and postprocess:
             self._postprocess_slog2()
         data = {}
         if profile_fmt == 'tau':

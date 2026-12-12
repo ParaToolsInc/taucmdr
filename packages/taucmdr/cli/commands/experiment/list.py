@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2015, ParaTools, Inc.
+# Copyright (c) 2015-2026, ParaTools, Inc.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -26,22 +26,32 @@
 #
 """``experiment list`` subcommand."""
 
+from contextlib import nullcontext
 from taucmdr import util, EXIT_SUCCESS
 from taucmdr.error import ExperimentSelectionError
+from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.cli.cli_view import ListCommand
+from taucmdr.cli.json_output import json_output
 from taucmdr.model.project import Project
 from taucmdr.model.experiment import Experiment
 from taucmdr.cli.commands.experiment.select import COMMAND as select_cmd
+from taucmdr.cli.commands.project.select import COMMAND as project_select_cmd
+
+def _data_size_bytes(expr):
+    return sum(int(trial.get('data_size', 0)) for trial in expr['trials'])
+
 
 def data_size(expr):
-    return util.human_size(sum(int(trial.get('data_size', 0)) for trial in expr['trials']))
+    return util.human_size(_data_size_bytes(expr))
+
 
 DASHBOARD_COLUMNS = [{'header': 'Name', 'value': 'name', 'align': 'r'},
-                     {'header': 'Trials', 'function': lambda x: len(x['trials'])},
-                     {'header': 'Data Size', 'function': data_size},
-                     {'header': 'Target', 'function': lambda x: x['target']['name']},
-                     {'header': 'Application', 'function': lambda x: x['application']['name']},
-                     {'header': 'Measurement', 'function': lambda x: x['measurement']['name']},
+                     {'header': 'Trials', 'key': 'trial_count', 'function': lambda x: len(x['trials']),
+                      'raw': lambda x: len(x['trials'])},
+                     {'header': 'Data Size', 'key': 'data_size', 'function': data_size, 'raw': _data_size_bytes},
+                     {'header': 'Target', 'key': 'target', 'function': lambda x: x['target']['name']},
+                     {'header': 'Application', 'key': 'application', 'function': lambda x: x['application']['name']},
+                     {'header': 'Measurement', 'key': 'measurement', 'function': lambda x: x['measurement']['name']},
                      {'header': 'Record Output', 'value': 'record_output'},
                      {'header': 'TAU Makefile', 'value': 'tau_makefile'}]
 
@@ -51,7 +61,7 @@ class ExperimentListCommand(ListCommand):
     def _construct_parser(self):
         parser = super()._construct_parser()
         parser.add_argument('--current',
-                            help="List current trial",
+                            help="show the selected experiment",
                             default=False,
                             const=True,
                             action="store_const")
@@ -67,20 +77,28 @@ class ExperimentListCommand(ListCommand):
             int: Process return code: non-zero if a problem occurred, 0 otherwise
         """
         args = self._parse_args(argv)
+        with json_output() if args.format == 'json' else nullcontext() as emit:
+            return self._main(args, argv, emit)
 
+    def _main(self, args, argv, emit):
         proj = Project.selected()
-
-        if args.current:
-            try:
-                expr = proj.experiment()
-            except ExperimentSelectionError:
-                print(util.color_text('No selected experiment: ', 'red') +
-                      'Use `%s` to create or select an experiment.' % select_cmd)
-            else:
-                print(expr['name'])
-            retval = EXIT_SUCCESS
+        if not args.current:
+            return super().main(argv)
+        try:
+            expr = None if proj is None else proj.experiment()
+        except ExperimentSelectionError:
+            expr = None
+        if args.format == 'json':
+            records = [] if expr is None else [expr]
+            emit({PROJECT_STORAGE.name: self.records_data(records, self._list_style(args))})
+        elif proj is None:
+            print(util.color_text('No project selected: ', 'red') +
+                  'Use `%s` to select a project.' % project_select_cmd)
+        elif expr is None:
+            print(util.color_text('No selected experiment: ', 'red') +
+                  'Use `%s` to create or select an experiment.' % select_cmd)
         else:
-            retval = super().main(argv)
-        return retval
+            print(expr['name'])
+        return EXIT_SUCCESS
 
 COMMAND = ExperimentListCommand(Experiment, __name__, dashboard_columns=DASHBOARD_COLUMNS, include_storage_flag=False)

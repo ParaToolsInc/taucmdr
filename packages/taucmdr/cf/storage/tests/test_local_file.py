@@ -27,9 +27,12 @@
 """Unit tests for :py:mod:`taucmdr.cf.storage.local_file`."""
 
 import os
+import uuid
 import warnings
 import taucmdr
 from taucmdr import tests
+from taucmdr.cf.storage import StorageError
+from taucmdr.cf.storage.local_file import LocalFileStorage
 
 
 class LocalFileTest(tests.TestCase):
@@ -57,3 +60,42 @@ class LocalFileTest(tests.TestCase):
                     with open(path, encoding='utf-8') as fin, warnings.catch_warnings():
                         warnings.simplefilter('error')
                         compile(fin.read(), path, 'exec')
+
+    def test_disconnect_empty_database(self):
+        """An empty database is closed on disconnect and is reopened on subsequent reconnection."""
+        name = uuid.uuid4().hex[-8:]
+        storage = LocalFileStorage(name, tests.get_test_workdir())
+        storage.connect_database()
+        self.assertEqual(len(storage), 0)
+        storage.disconnect_database()
+        os.remove(storage.dbfile)
+        storage['key'] = 'value'
+        storage.disconnect_database()
+        self.assertEqual(LocalFileStorage(name, tests.get_test_workdir())['key'], 'value')
+
+    def _storage_with_file(self, content):
+        storage = LocalFileStorage(uuid.uuid4().hex[-8:], tests.get_test_workdir())
+        with open(storage.dbfile, 'w', encoding='utf-8') as fout:
+            fout.write(content)
+        return storage
+
+    def test_empty_file(self):
+        """An empty database file holds no records."""
+        storage = self._storage_with_file('')
+        self.assertEqual(len(storage), 0)
+        storage.disconnect_database()
+
+    def test_damaged_database(self):
+        """A database file that isn't valid JSON is reported, not read as empty or overwritten."""
+        for content in 'garbage\n', '{"_default": {', '[1, 2]':
+            with self.subTest(content=content):
+                storage = self._storage_with_file(content)
+                with self.assertRaises(StorageError) as context:
+                    len(storage)
+                self.assertIn('is damaged', context.exception.value)
+                with self.assertRaises(StorageError) as context:
+                    storage['key'] = 'value'
+                self.assertIn('is damaged', context.exception.value)
+                storage.disconnect_database()
+                with open(storage.dbfile, encoding='utf-8') as fin:
+                    self.assertEqual(fin.read(), content)

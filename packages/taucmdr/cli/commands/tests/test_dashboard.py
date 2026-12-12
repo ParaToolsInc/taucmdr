@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2016, ParaTools, Inc.
+# Copyright (c) 2016-2026, ParaTools, Inc.
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -30,8 +30,12 @@ Functions used for unit tests of dashboard.py.
 """
 
 
+import json
 from taucmdr import tests
 from taucmdr.cli.commands.dashboard import COMMAND as dashboard_cmd
+from taucmdr.cli.commands.project.create import COMMAND as project_create_cmd
+from taucmdr.cli.commands.project.delete import COMMAND as project_delete_cmd
+from taucmdr.model.project import Project
 
 class DashboardTest(tests.TestCase):
     """Unit tests for `taucmdr dashboard`"""
@@ -49,3 +53,43 @@ class DashboardTest(tests.TestCase):
         self.reset_project_storage()
         stdout, _ = self.assertCommandReturnValue(0, dashboard_cmd, ['--help'])
         self.assertIn('Show this help message and exit', stdout)
+
+    def test_dashboard_json(self):
+        self.reset_project_storage()
+        stdout, _ = self.assertCommandReturnValue(0, dashboard_cmd, ['--format', 'json'])
+        data = json.loads(stdout)
+        self.assertEqual(len(data['project']), 1)
+        project = data['project'][0]
+        self.assertEqual(project['name'], 'proj1')
+        self.assertIsInstance(project['targets'][0], dict)
+
+    def test_dashboard_json_dashboard_style(self):
+        self.reset_project_storage()
+        stdout, _ = self.assertCommandReturnValue(0, dashboard_cmd, ['--format', 'json', '-d'])
+        target = json.loads(stdout)['project'][0]['targets'][0]
+        self.assertEqual(list(target),
+                         ['name', 'host_os', 'host_arch', 'host_compilers', 'mpi_compilers', 'shmem_compilers'])
+
+    def test_dashboard_json_long_style(self):
+        self.reset_project_storage()
+        stdout, _ = self.assertCommandReturnValue(0, dashboard_cmd, ['--format', 'json', '-l'])
+        target = json.loads(stdout)['project'][0]['targets'][0]
+        self.assertIn('name', target)
+
+    def test_dashboard_json_no_project_selected(self):
+        self.reset_project_storage()
+        Project.controller().unselect()
+        stdout, stderr = self.assertNotCommandReturnValue(0, dashboard_cmd, ['--format', 'json'])
+        self.assertEqual(stdout, '')
+        self.assertIn("No project configuration selected. There are 1 configurations available.", stderr)
+
+    def test_dashboard_json_no_projects(self):
+        self.reset_project_storage()
+        self.assertCommandReturnValue(0, project_delete_cmd, ['proj1'])
+        stdout, stderr = self.assertNotCommandReturnValue(0, dashboard_cmd, ['--format', 'json'])
+        self.assertEqual(stdout, '')
+        self.assertIn("No project configurations exist.", stderr)
+        self.assertIn('`%s`' % project_create_cmd, stderr)
+
+    def test_dashboard_json_without_project_storage(self):
+        self.assertJsonFailsOutsideProject(['dashboard', '--format', 'json'], 'Project directory not found')

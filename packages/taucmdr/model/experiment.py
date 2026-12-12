@@ -130,8 +130,8 @@ class ExperimentController(Controller):
         """Default match_any to False to prevent matches outside the selected project."""
         return super()._check_unique(data, match_any)
 
-    def delete(self, keys):
-        return super().delete(keys)
+    def delete(self, keys, context=True):
+        return super().delete(keys, context=context)
 
 
 class Experiment(Model):
@@ -194,14 +194,16 @@ class Experiment(Model):
             return ''
         parts = ["Application rebuild required:"]
         for changed in rebuild_required:
-            for attr, change in changed.items():
-                old, new = (_fmt(x) for x in change)
+            for attr, (old, new) in changed.items():
                 if old is None:
-                    parts.append(f"  - {attr} is now set to {new}")
+                    parts.append(f"  - {attr} is now set to {_fmt(new)}")
                 elif new is None:
                     parts.append("  - %s is now unset" % attr)
+                elif old == new:
+                    # A compiler at the same path can have a different configuration, such as its flags.
+                    parts.append(f"  - {attr} {_fmt(new)} was reconfigured")
                 else:
-                    parts.append(f"  - {attr} changed from {old} to {new}")
+                    parts.append(f"  - {attr} changed from {_fmt(old)} to {_fmt(new)}")
         return '\n'.join(parts)
 
     @property
@@ -539,7 +541,7 @@ class Experiment(Model):
             not_found = [i for i in trial_numbers if i not in all_numbers]
             if not_found:
                 raise ConfigurationError("Experiment '%s' has no trial with number(s): %s." %
-                                         (self['name'], ", ".join(not_found)))
+                                         (self['name'], ", ".join(str(n) for n in not_found)))
             return [trial for trial in trials if trial['number'] in trial_numbers]
         found = trials[0]
         for trial in trials[1:]:

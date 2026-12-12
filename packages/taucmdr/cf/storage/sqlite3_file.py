@@ -39,7 +39,7 @@ import sqlite3
 import urllib.parse
 from taucmdr import logger, util
 from taucmdr.cf.storage.local_file import LocalFileStorage
-from taucmdr.cf.storage import StorageRecord, StorageError
+from taucmdr.cf.storage import StorageRecord, StorageError, damaged_database_error
 
 LOGGER = logger.get_logger(__name__)
 
@@ -63,6 +63,13 @@ class _SQLiteJsonRecord(StorageRecord):
 
     def __repr__(self):
         return json.dumps(self)
+
+
+def _is_damaged(err):
+    """Return True if SQLite raised `err` because the database file is damaged or isn't a database."""
+    # Python reports the extended result code, whose low byte is the primary code.
+    code = getattr(err, 'sqlite_errorcode', None)
+    return code is not None and (code & 0xff) in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
 
 
 class SQLiteStorageError(StorageError):
@@ -115,6 +122,10 @@ class SQLiteDatabase:
                 if 'readonly' in str(err):
                     raise StorageError(f"Cannot write to '{self._dbfile}': {err}",
                                        "Check that you have `write` access.") from err
+                raise
+            except sqlite3.DatabaseError as err:
+                if _is_damaged(err):
+                    raise damaged_database_error(self._dbfile, err) from err
                 raise
 
         def fetchone(self):
@@ -432,6 +443,8 @@ class SQLiteLocalFileStorage(LocalFileStorage):
                 self._database.open()
             except (OSError, sqlite3.Error) as err:
                 self._database = None
+                if _is_damaged(err):
+                    raise damaged_database_error(self.dbfile, err) from err
                 raise StorageError(f"Failed to access {self.name} database '{self.dbfile}': {err}",
                                    "Check that you have `write` access") from err
             if os.path.exists(self.dbfile) and not util.path_accessible(self.dbfile):
@@ -441,7 +454,7 @@ class SQLiteLocalFileStorage(LocalFileStorage):
 
     def disconnect_database(self, *args, **kwargs):
         """Close the database for reading and writing."""
-        if self._database:
+        if self._database is not None:
             self._database.close()
             self._database = None
             LOGGER.debug("Closed database connection to `%s` at '%s'", self.name, self.dbfile)

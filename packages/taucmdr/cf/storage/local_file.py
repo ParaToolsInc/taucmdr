@@ -40,7 +40,7 @@ from taucmdr._vendor.tinydb import operations
 from taucmdr._vendor.tinydb.middlewares import CachingMiddleware
 from taucmdr import logger, util
 from taucmdr.error import ConfigurationError
-from taucmdr.cf.storage import AbstractStorage, StorageRecord, StorageError
+from taucmdr.cf.storage import AbstractStorage, StorageRecord, StorageError, damaged_database_error
 
 LOGGER = logger.get_logger(__name__)
 
@@ -83,9 +83,20 @@ class _JsonFileStorage(tinydb.JSONStorage):
             LOGGER.debug("'%s' opened read-write", path)
 
     def read(self):
+        # TinyDB takes a ValueError to mean the database is empty, and a later write replaces the file,
+        # so only a missing or blank file may raise one.
         if self._handle is None:
             raise ValueError
-        return super().read()
+        try:
+            data = super().read()
+        except json.JSONDecodeError as err:
+            self._handle.seek(0)
+            if not self._handle.read().strip():
+                raise ValueError from err
+            raise damaged_database_error(self.path, err) from err
+        if not isinstance(data, dict):
+            raise damaged_database_error(self.path, "the top-level JSON value isn't an object")
+        return data
 
     def write(self, *args, **kwargs):
         if self.readonly:
@@ -230,7 +241,7 @@ class LocalFileStorage(AbstractStorage):
 
     def disconnect_database(self, *args, **kwargs):
         """Close the database for reading and writing."""
-        if self._database:
+        if self._database is not None:
             self._database.close()
             self._database = None
 

@@ -294,6 +294,7 @@ class TestCase(unittest.TestCase):
         logger.TERM_SIZE = (150, 150)
         logger.LINE_WIDTH = logger.TERM_SIZE[0]
         logger._STDOUT_HANDLER.setFormatter(logger.LogFormatter(line_width=logger.LINE_WIDTH, printable_only=True))
+        logger._STDERR_HANDLER.setFormatter(logger.LogFormatter(line_width=logger.LINE_WIDTH, printable_only=True))
         # Nasty hack to give us access to what sys.stderr becomes when unittest.TestRunner.buffered == True
         # pylint: disable=attribute-defined-outside-init
         assert result is not None
@@ -434,6 +435,25 @@ class TestCase(unittest.TestCase):
         """Check that a process from :any:`run_python_subprocess` exited with status 0 and no traceback."""
         self.assertCleanExit(proc)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def assertJsonFailsOutsideProject(self, args, message):
+        """Check that ``tau`` with `args`, run in a directory with no project, reports `message` only on stderr and fails.
+
+        The command runs in a new directory outside the test's working directory, which may hold a project.
+
+        Args:
+            args (list): Arguments to ``tau``.
+            message (str): Text expected in stderr, with the logger's line wrapping and ``[TAU]`` prefixes removed.
+        """
+        with tempfile.TemporaryDirectory() as root:
+            cwd, user = os.path.join(root, 'cwd'), os.path.join(root, 'user')
+            os.mkdir(cwd)
+            os.mkdir(user)
+            proc = run_tau_subprocess(args, os.environ.get('__TAUCMDR_DB_BACKEND__'), cwd, user)
+        self.assertCleanExit(proc)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout, '')
+        self.assertIn(message, ' '.join(proc.stderr.replace('[TAU]', ' ').split()))
 
     def assertCommandReturnValue(self, return_value, cmd, argv):
         retval, stdout, stderr = self.exec_command(cmd, argv)

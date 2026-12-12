@@ -39,7 +39,7 @@ import glob
 import fasteners
 from taucmdr import logger, util
 from taucmdr.error import ConfigurationError, IncompatibleRecordError
-from taucmdr.error import ProjectSelectionError, ExperimentSelectionError
+from taucmdr.error import ProjectSelectionError, ExperimentSelectionError, UnsupportedFeatureError
 from taucmdr.mvc.model import Model
 from taucmdr.mvc.controller import Controller
 from taucmdr.model.compiler import Compiler
@@ -549,7 +549,7 @@ class TargetController(Controller):
         changing = self.search(keys, context=context)
         for model in changing:
             expr_ctrl = Experiment.controller()
-            found = expr_ctrl.search({'target': model.eid})
+            found = expr_ctrl.search({'target': model.eid}, context=False)
             used_by = [expr['name'] for expr in found if expr.data_size() > 0]
             if used_by:
                 raise ImmutableRecordError("Target '%s' cannot be modified because "
@@ -577,7 +577,7 @@ class Target(Model):
         from taucmdr.error import ImmutableRecordError
         from taucmdr.model.experiment import Experiment
         expr_ctrl = Experiment.controller()
-        found = expr_ctrl.search({'target': self.eid})
+        found = expr_ctrl.search({'target': self.eid}, context=False)
         used_by = [expr['name'] for expr in found if expr.data_size() > 0]
         if used_by:
             raise ImmutableRecordError("Target '%s' cannot be modified because "
@@ -591,17 +591,14 @@ class Target(Model):
                                          "Delete experiment '%s' and try again." % expr['name']) from err
         if self.is_selected():
             for attr, change in changes.items():
-                message = {}
                 props = self.attributes[attr]
                 if props.get('rebuild_required'):
                     if props.get('model', None) == Compiler:
                         old_comp = Compiler.controller(self.storage).one(change[0])
                         new_comp = Compiler.controller(self.storage).one(change[1])
-                        if old_comp is None:
-                            if new_comp['path'] != '':
-                                message = {attr: ('', new_comp['path'])}
-                        else:
-                            message = {attr: (old_comp['path'], new_comp['path'])}
+                        old_path = old_comp['path'] if old_comp else None
+                        new_path = new_comp['path'] if new_comp else None
+                        message = {attr: (old_path, new_path)}
                     else:
                         message = {attr: change}
                     self.controller(self.storage).push_to_topic('rebuild_required', message)
@@ -764,7 +761,6 @@ class Target(Model):
         return self.get_installation('tau').tau_metrics()
 
     def cupti_metrics(self):
-        if not self.get('cuda'):
+        if not self.get('cuda_toolkit'):
             return []
-        # FIXME: not implemented
-        return None
+        raise UnsupportedFeatureError("TAU Commander cannot list CUPTI metrics yet.")
