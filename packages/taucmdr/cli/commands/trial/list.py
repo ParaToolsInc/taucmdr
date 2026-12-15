@@ -48,6 +48,27 @@ DASHBOARD_COLUMNS = [{'header': 'Number', 'value': 'number'},
 class TrialListCommand(ListCommand):
     """``trial list`` subcommand."""
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._include_environment = False
+
+    def _construct_parser(self):
+        parser = super()._construct_parser()
+        parser.add_argument('--environment',
+                            help="show the environment variables stored with each trial (JSON only)",
+                            action='store_true')
+        return parser
+
+    def main(self, argv):
+        args = self._parse_args(argv)
+        if args.environment:
+            if args.format != 'json':
+                self.parser.error("--environment requires --format json")
+            if self._list_style(args) != 'long':
+                self.parser.error("--environment can't be used with --short or --dashboard")
+        self._include_environment = args.environment
+        return super().main(argv)
+
     def _retrieve_records(self, ctrl, keys, context=True):
         if keys:
             try:
@@ -62,6 +83,14 @@ class TrialListCommand(ListCommand):
         records = super()._retrieve_records(ctrl, keys, context=context)
         recs = [rec for rec in records if rec['experiment'] == expr.eid]
         return sorted(recs, key=lambda recs: recs['number'])
+
+    def long_data(self, records):
+        data = super().long_data(records)
+        if not self._include_environment:
+            # Show a trial's environment only upon request
+            for record in data:
+                record.pop('environment', None)
+        return data
 
     def json_value(self, key, val):
         if key in ('environment', 'output'):
