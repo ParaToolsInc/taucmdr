@@ -29,12 +29,15 @@
 Functions used for unit tests of list.py.
 """
 
+import base64
 import json
 from taucmdr import tests
 from taucmdr.cf.compiler.host import CC
+from taucmdr.cf.storage.levels import PROJECT_STORAGE
 from taucmdr.cli.commands.experiment.edit import COMMAND as EXPERIMENT_EDIT_COMMAND
 from taucmdr.cli.commands.trial.list import COMMAND as LIST_COMMAND
 from taucmdr.cli.commands.trial.create import COMMAND as CREATE_COMMAND
+from taucmdr.model.trial import Trial
 
 
 class ListTest(tests.TestCase):
@@ -119,10 +122,38 @@ class ListTest(tests.TestCase):
         stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json'])
         record = json.loads(stdout)['project'][0]
         self.assertRegex(record['begin_time'], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$')
-        self.assertIsInstance(record['environment'], dict)
-        self.assertIn('PATH', record['environment'])
+        # A failed assertion prints its arguments, so pass only the keys.
+        self.assertNotIn('environment', list(record))
         self.assertIsInstance(record['data_size'], int)
         self.assertEqual(record['experiment'], 'targ1-app1-sample')
+
+    def test_json_environment(self):
+        self._create_trial()
+        # Command output is saved in the test results, so replace the real environment before listing it.
+        env = {'PATH': '/usr/bin', 'OMP_NUM_THREADS': '4'}
+        b64env = base64.standard_b64encode(repr(env).encode()).decode()
+        ctrl = Trial.controller(PROJECT_STORAGE)
+        ctrl.update({'environment': b64env}, ctrl.one({'number': 0}).eid)
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json', '--environment'])
+        self.assertEqual(json.loads(stdout)['project'][0]['environment'], env)
+        stdout, _ = self.assertCommandReturnValue(0, LIST_COMMAND, ['--format', 'json'])
+        self.assertNotIn('environment', list(json.loads(stdout)['project'][0]))
+
+    def test_json_value_recorded_environment(self):
+        self._create_trial()
+        recorded = Trial.controller(PROJECT_STORAGE).one({'number': 0})['environment']
+        self.assertIn('PATH', list(LIST_COMMAND.json_value('environment', recorded)))
+
+    def test_environment_requires_json(self):
+        _, stderr = self.assertNotCommandReturnValue(0, LIST_COMMAND, ['--environment'])
+        self.assertIn('--environment requires --format json', stderr)
+
+    def test_environment_requires_long_style(self):
+        for style in '--short', '--dashboard':
+            with self.subTest(style=style):
+                _, stderr = self.assertNotCommandReturnValue(
+                    0, LIST_COMMAND, ['--format', 'json', '--environment', style])
+                self.assertIn("--environment can't be used with --short or --dashboard", stderr)
 
     def test_json_long_trial_output(self):
         self._create_trial(record_output=True)
