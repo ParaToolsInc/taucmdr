@@ -141,14 +141,17 @@ class ShowTest(tests.TestCase):
             show.profile_json({'sqlite': ['/x/tauprofile.db']}, [])
         self.assertIn('sqlite', str(context.exception))
 
-    def _profile_dir(self, name='profiles'):
-        profile_dir = os.path.join(tempfile.mkdtemp(dir=tests.get_test_workdir()), name)
+    def _write_profile(self, profile_dir, metric='TIME'):
         os.mkdir(profile_dir)
         with open(os.path.join(profile_dir, 'profile.0.0.0'), 'w', encoding='utf-8') as fout:
-            fout.write('1 templated_functions_MULTI_TIME\n'
+            fout.write(f'1 templated_functions_MULTI_{metric}\n'
                        '# Name Calls Subrs Excl Incl ProfileCalls #\n'
                        '".TAU application" 1 0 10 10 0 GROUP="TAU_DEFAULT"\n'
                        '0 aggregates\n')
+
+    def _profile_dir(self, name='profiles'):
+        profile_dir = os.path.join(tempfile.mkdtemp(dir=tests.get_test_workdir()), name)
+        self._write_profile(profile_dir)
         return profile_dir
 
     def test_json_ignores_traces(self):
@@ -166,6 +169,16 @@ class ShowTest(tests.TestCase):
         with contextlib.chdir(os.path.dirname(profile_dir)):
             data = json.loads(show.profile_json({'tau': ['-profiles']}, []))
         self.assertEqual(len([key for key in data if key != 'Workflow metadata']), 1)
+
+    def test_json_multiple_metrics(self):
+        """The MULTI__<metric> directories of a multi-metric trial are merged into one application."""
+        trial_dir = tempfile.mkdtemp(dir=tests.get_test_workdir())
+        for metric in 'TIME', 'PAPI_TOT_CYC':
+            self._write_profile(os.path.join(trial_dir, f'MULTI__{metric}'), metric)
+        data = json.loads(show.profile_json({'tau': [trial_dir]}, []))
+        app, = (key for key in data if key != 'Workflow metadata')
+        self.assertEqual(sorted(data[app]['Metrics']), ['PAPI_TOT_CYC', 'TIME'])
+        self.assertEqual(sorted(timer['Metric'] for timer in data[app]['Timers']), ['PAPI_TOT_CYC', 'TIME'])
 
     def test_json_negative_node_profile(self):
         profile_dir = self._profile_dir()
