@@ -79,7 +79,7 @@ projects, or integer trial numbers for trials):
      ]
    }
 
-``--long`` includes all attributes of each record.
+``--long`` includes all attributes of each record, except a trial's `environment <Trial environment_>`_.
 
 Timestamps
 ~~~~~~~~~~
@@ -92,6 +92,18 @@ with a trailing ``Z``:
    {
      "begin_time": "2026-12-10T12:34:56.123456Z"
    }
+
+Trial environment
+~~~~~~~~~~~~~~~~~
+
+TAU Commander stores all environment variables with each trial, which are omitted from JSON output by default.
+To include them as an ``environment`` object in each trial's record, add ``--environment``:
+
+.. code-block:: console
+
+   $ tau trial list 0 --format json --environment
+
+``--environment`` requires ``--format json`` and can't be combined with ``--short`` or ``--dashboard``.
 
 
 Experiments
