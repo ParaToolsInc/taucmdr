@@ -32,6 +32,8 @@ instead redirected to stderr.
 """
 
 import json
+import os
+import signal
 import sys
 from contextlib import contextmanager
 from taucmdr import error, logger
@@ -70,7 +72,7 @@ def json_output():
         ending with a newline.
 
     Raises:
-        SystemExit: An exception was raised in the context.
+        SystemExit: An exception was raised in the context, or the reader of stdout closed it early.
     """
     global _ACTIVE_EMIT  # pylint: disable=global-statement
     if _ACTIVE_EMIT is not None:
@@ -84,8 +86,16 @@ def json_output():
 
     def emit(document, raw=False):
         text = document if raw else json.dumps(document, indent=2, allow_nan=False)
-        saved_stdout.write(text if text.endswith('\n') else text + '\n')
-        saved_stdout.flush()
+        try:
+            saved_stdout.write(text if text.endswith('\n') else text + '\n')
+            saved_stdout.flush()
+        except BrokenPipeError:
+            # Python flushes stdout again at exit, which would fail again if stdout were still the closed pipe.
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, saved_stdout.fileno())
+            os.close(devnull)
+            # Shells report this status for a program killed by SIGPIPE.
+            raise SystemExit(128 + signal.SIGPIPE) from None
 
     _ACTIVE_EMIT = emit
     try:

@@ -30,6 +30,7 @@ Functions used for unit tests of json_output.py.
 """
 
 import json
+import os
 import sys
 from io import StringIO
 from taucmdr import EXIT_FAILURE, EXIT_WARNING, logger, tests
@@ -155,6 +156,26 @@ class JsonOutputTest(tests.TestCase):
         self.assertEqual(json.loads(out), {'inner': True})
         self.assertIn('noise', err)
         self.assertIn('more noise', err)
+
+    def test_closed_pipe_exits_quietly(self):
+        read_fd, write_fd = os.pipe()
+        os.close(read_fd)
+        stderr = StringIO()
+        orig_stdout = sys.stdout
+        orig_stderr = sys.stderr
+        try:
+            # Closing `pipe` flushes it again, as Python does to stdout at exit.
+            with open(write_fd, 'w', encoding='utf-8') as pipe:
+                sys.stdout = pipe
+                sys.stderr = stderr
+                with self.assertRaises(SystemExit) as ctx:
+                    with json_output() as emit:
+                        emit({'a': 1})
+        finally:
+            sys.stdout = orig_stdout
+            sys.stderr = orig_stderr
+        self.assertEqual(ctx.exception.code, 141)
+        self.assertEqual(stderr.getvalue(), '')
 
     def test_format_flag(self):
         parser = arguments.get_parser(prog='x', usage='x')
