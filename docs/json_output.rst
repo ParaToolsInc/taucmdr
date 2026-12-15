@@ -16,7 +16,8 @@ When ``--format json`` is specified, TAU Commander writes a single JSON document
 nothing else.  Log messages, warnings, progress bars, and output from subprocesses are redirected to
 standard error in JSON mode so that output can be piped directly into JSON tools such as ``jq`` (for example,
 ``tau target list --format json | jq .``).  If a command fails, it writes a plain-text error message to
-standard error, leaves standard output empty, and exits with a non-zero status.
+standard error, leaves standard output empty, and exits with a non-zero status.  If the program reading the
+output closes the pipe early, the command exits with status 141.
 
 List commands
 -------------
